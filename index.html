@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>어디게</title>
+<script>
+// 네이버 클라우드 > Maps > Application의 Client ID.
+// 비워 두면 첫 화면에서 한 번 입력받아 이 브라우저에 저장한다.
+const CLIENT_ID = "";
+</script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
+<style>
+:root {
+  color-scheme: light;
+  --green: #03c75a; --green-d: #02a94c; --on-green: #06210f;
+  --ink: #15191c; --sub: #687078; --line: #dfe3e7; --land: #d3d9de; --sea: #edf1f4; --red: #ff4b3e;
+  --out: cubic-bezier(.2, .8, .2, 1);
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body {
+  background: var(--sea); color: var(--ink); overflow: hidden;
+  font: 15px/1.5 "Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  letter-spacing: -.2px; word-break: keep-all; -webkit-font-smoothing: antialiased;
+}
+button, input { font: inherit; letter-spacing: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+b, output, td { font-variant-numeric: tabular-nums; }
+label { cursor: pointer; }
+
+.go { width: 100%; height: 54px; background: var(--green); color: var(--on-green); font-size: 17px; font-weight: 700; transition: background .15s, transform .15s var(--out); }
+.go:hover { background: #17d86c; }
+.go:active { transform: scale(.985); }
+.go:disabled { background: #e8ebee; color: var(--sub); cursor: default; transform: none; }
+
+input[type=checkbox] { appearance: none; width: 18px; height: 18px; flex: none; border: 1.5px solid #b4bcc3; border-radius: 3px; background: #fff center/12px no-repeat; cursor: pointer; transition: background-color .15s, border-color .15s; }
+input[type=checkbox]:checked { background-color: var(--green); border-color: var(--green); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%2306210f' stroke-width='2.2'%3E%3Cpath d='M2 6.3l2.8 2.8L10 3.4'/%3E%3C/svg%3E"); }
+input[type=checkbox]:indeterminate { background-color: var(--green); border-color: var(--green); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' stroke='%2306210f' stroke-width='2.2'%3E%3Cpath d='M2.5 6h7'/%3E%3C/svg%3E"); }
+
+/* ── 설정 ── */
+#setup { position: fixed; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr) 432px; }
+#atlas { position: relative; overflow: hidden; }
+#korea { position: absolute; inset: 0; width: 100%; height: 100%; }
+.d { fill: var(--land); stroke: var(--sea); stroke-width: 1; vector-effect: non-scaling-stroke; transition: fill .25s, opacity .3s; }
+#korea .d { cursor: pointer; animation: rise .5s var(--out) backwards; animation-delay: var(--at); }
+@keyframes rise { from { opacity: 0; transform: translateY(70px); } }
+.d.on { fill: var(--g); }
+#korea .d:hover, #korea .d.hot { fill: #a9b3bb; }
+#korea .d.on:hover, #korea .d.on.hot { fill: #018f40; }
+#korea.zoomed .d:not(.near) { opacity: .4; }
+#korea text { font-weight: 700; fill: var(--ink); text-anchor: middle; dominant-baseline: central; pointer-events: none; paint-order: stroke; stroke: rgb(255 255 255 / .75); stroke-linejoin: round; animation: fade .3s .1s backwards; }
+@keyframes fade { from { opacity: 0; } }
+#zoomout { position: absolute; left: 24px; top: 24px; height: 40px; padding: 0 16px 0 12px; background: var(--ink); color: #fff; font-weight: 600; display: flex; align-items: center; gap: 6px; animation: fade .2s; }
+#tip { position: absolute; left: 0; top: 0; padding: 4px 10px; background: var(--ink); color: #fff; font-size: 14px; font-weight: 600; pointer-events: none; white-space: nowrap; opacity: 0; transition: opacity .12s; }
+
+#side { background: #fff; display: flex; flex-direction: column; min-height: 0; box-shadow: -1px 0 0 var(--line); }
+#side h1 { padding: 26px 28px 18px; font-size: 34px; line-height: 1; font-weight: 800; letter-spacing: -2px; }
+#pick { flex: 1; min-height: 0; overflow-y: auto; padding: 0 28px 20px; }
+.head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 10px; }
+h2 { font-size: 16px; font-weight: 700; }
+#count { margin-right: auto; font-weight: 700; color: #00873c; }
+.head button { font-size: 14px; color: var(--sub); }
+.head button:hover { color: var(--ink); }
+#sidos { display: grid; grid-template-columns: repeat(3, 1fr); border: solid var(--line); border-width: 1px 0 0 1px; }
+.sido { display: flex; align-items: center; border: solid var(--line); border-width: 0 1px 1px 0; padding-left: 12px; transition: background .15s; }
+.sido button { flex: 1; min-width: 0; height: 44px; padding: 0 10px 0 9px; display: flex; justify-content: space-between; align-items: center; text-align: left; font-weight: 600; }
+.sido small { font-size: 12.5px; font-weight: 500; color: var(--sub); }
+.sido:hover { background: #f5f7f8; }
+.sido.open { background: var(--ink); color: #fff; }
+.sido.open small { color: #aab3ba; }
+#gu-wrap { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .3s var(--out); }
+#gu-wrap.open { grid-template-rows: 1fr; }
+#gu { overflow: hidden; display: grid; grid-template-columns: repeat(3, 1fr); }
+#gu label { display: flex; align-items: center; gap: 8px; height: 34px; padding-left: 12px; font-size: 14.5px; }
+#gu label:first-child, #gu label:nth-child(2), #gu label:nth-child(3) { margin-top: 10px; }
+#gu label:hover { background: #f5f7f8; }
+
+#opts { border-top: 1px solid var(--line); padding: 16px 28px 24px; }
+.opt { display: grid; grid-template-columns: 104px 1fr 62px; align-items: center; height: 44px; font-weight: 600; }
+.opt output { text-align: right; font-weight: 700; }
+.opt label { display: flex; align-items: center; gap: 8px; }
+input[type=range] { appearance: none; width: 100%; height: 24px; background: linear-gradient(var(--ink), var(--ink)) 0 50% / var(--p, 0%) 4px no-repeat, linear-gradient(var(--line), var(--line)) 0 50% / 100% 4px no-repeat; cursor: pointer; }
+input[type=range]::-webkit-slider-thumb { appearance: none; width: 12px; height: 24px; background: var(--ink); border-radius: 2px; transition: transform .15s var(--out); }
+input[type=range]::-moz-range-thumb { width: 12px; height: 24px; background: var(--ink); border: 0; border-radius: 2px; }
+input[type=range]:active::-webkit-slider-thumb { transform: scaleY(1.2); }
+input[type=range]:disabled { opacity: .3; cursor: default; }
+#keyrow { margin: 6px 0 12px; }
+#keyrow label { font-size: 14px; font-weight: 600; }
+#key { width: 100%; height: 44px; margin-top: 4px; padding: 0 12px; border: 1px solid #b4bcc3; border-radius: 0; background: #fff; }
+#notice { margin: 4px 0 12px; color: #c22a1f; font-size: 14px; font-weight: 500; }
+#start { margin-top: 10px; }
+
+/* ── 게임 ── */
+#game { position: fixed; inset: 0; background: var(--ink); overflow: hidden; }
+#stage { position: absolute; inset: 0; overflow: hidden; cursor: grab; touch-action: none; }
+#stage:active { cursor: grabbing; }
+/* 네이버 스크립트가 position을 relative로 바꾸므로 크기를 직접 지정한다 */
+#pano, #map { position: absolute; top: 0; left: 0; width: 100% !important; height: 100% !important; }
+#pano span { display: none !important; } /* 화살표 옆 도로명 */
+#pano .arrow_image { transform: scale(.62); opacity: .72; transition: opacity .15s, transform .2s var(--out); }
+#pano .arrow_image.aim { opacity: 1; transform: scale(.82); }
+.ring { position: absolute; z-index: 200; width: 56px; height: 56px; margin: -28px; border: 3px solid #fff; border-radius: 50%; pointer-events: none; animation: ring .45s var(--out) forwards; }
+@keyframes ring { from { transform: scale(.25); opacity: 1; } to { transform: scale(1.15); opacity: 0; } }
+
+#cover { position: absolute; inset: 0; z-index: 350; overflow: hidden; background: var(--ink); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; text-align: center; padding: 24px; opacity: 0; visibility: hidden; transition: opacity .45s, visibility 0s .45s; }
+#cover.on { opacity: 1; visibility: visible; transition: opacity .15s; }
+#roulette { height: min(54vh, 520px); width: min(80vw, 520px); overflow: visible; }
+#msg, #cover-btns { position: relative; }
+#roulette .d { fill: #252c31; stroke: var(--ink); transition: fill .5s; }
+#roulette .d.on { fill: #3a454c; }
+#roulette .d.hit { fill: var(--green); transition: none; }
+#msg { font-size: 30px; font-weight: 800; letter-spacing: -1px; line-height: 1.3; }
+#cover-btns { display: flex; gap: 8px; }
+#cover-btns button { height: 46px; padding: 0 20px; background: #fff; color: var(--ink); font-weight: 700; }
+
+.dark { background: rgb(21 25 28 / .9); color: #fff; }
+#tools { position: absolute; z-index: 355; top: 20px; left: 20px; display: flex; gap: 6px; }
+#tools button { height: 44px; padding: 0 16px; font-weight: 600; transition: background .15s; }
+#tools button:hover { background: #2c3439; }
+#hud { position: absolute; z-index: 340; top: 20px; right: 20px; display: flex; height: 58px; }
+#hud div { padding: 8px 20px; text-align: right; }
+#hud small { display: block; font-size: 12.5px; line-height: 16px; color: #aab3ba; }
+#hud b { display: block; font-size: 20px; line-height: 26px; font-weight: 700; }
+#clock { position: absolute; z-index: 340; top: 20px; left: 50%; transform: translateX(-50%); min-width: 128px; padding: 6px 20px 11px; text-align: center; overflow: hidden; }
+#time { display: block; font-size: 30px; line-height: 38px; font-weight: 800; letter-spacing: -.5px; }
+#clock i { position: absolute; left: 0; bottom: 0; height: 5px; width: 100%; background: var(--green); transform-origin: left; }
+#clock.low i { background: var(--red); }
+#clock.low b { color: var(--red); animation: beat 1s infinite; }
+@keyframes beat { 0% { transform: scale(1.12); } 35%, 100% { transform: scale(1); } }
+
+#panel { position: absolute; z-index: 330; left: 20px; bottom: 20px; width: 360px; display: flex; flex-direction: column; background: #fff; box-shadow: 0 6px 24px rgb(0 0 0 / .35); animation: up .4s .1s var(--out) backwards; }
+@keyframes up { from { transform: translateY(40px); opacity: 0; } }
+#mapbox { position: relative; height: 270px; overflow: hidden; background: #a8d2f3; }
+#confirm { height: 50px; }
+@media (hover: hover) and (min-width: 821px) {
+  [data-view=guess] #panel, [data-view=guess] #mapbox { transition: width .25s var(--out), height .25s var(--out); }
+  [data-view=guess] #panel:hover { width: min(720px, 58vw); }
+  [data-view=guess] #panel:hover #mapbox { height: min(540px, calc(100vh - 190px)); }
+}
+#result, #summary { display: none; }
+[data-view=result] #panel, [data-view=final] #panel { inset: 0; width: auto; z-index: 360; animation: fade .3s; box-shadow: none; }
+[data-view=result] #mapbox, [data-view=final] #mapbox { flex: 1; height: auto; min-height: 0; min-width: 0; }
+[data-view=result] #confirm, [data-view=final] #confirm { display: none; }
+[data-view=result] #result { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 36px; padding: 22px 36px 24px; animation: up .45s var(--out); }
+#where small, #off small { display: block; color: var(--sub); font-size: 14px; }
+#addr { font-size: 19px; line-height: 27px; font-weight: 700; }
+#score { width: 340px; text-align: center; }
+#score b { font-size: 46px; line-height: 50px; font-weight: 800; letter-spacing: -1.5px; }
+#bar { height: 8px; margin-top: 8px; background: #e8ebee; }
+#bar i { display: block; height: 100%; width: 0; background: var(--green); transition: width 1s .35s var(--out); }
+#off { display: flex; align-items: center; justify-content: flex-end; gap: 32px; }
+#dist { font-size: 26px; line-height: 32px; font-weight: 700; white-space: nowrap; }
+#next { width: 176px; flex: none; }
+
+[data-view=final] #panel { flex-direction: row; }
+[data-view=final] #summary { display: flex; flex-direction: column; width: 432px; min-height: 0; animation: slide .45s var(--out); }
+@keyframes slide { from { transform: translateX(60px); opacity: 0; } }
+#summary .sum { padding: 32px 28px 24px; }
+#final { display: block; font-size: 64px; line-height: 72px; font-weight: 800; letter-spacing: -3px; }
+#outof { color: var(--sub); font-weight: 500; }
+#rows { flex: 1; min-height: 0; overflow-y: auto; border-top: 1px solid var(--line); }
+table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+tr { cursor: pointer; animation: up .4s var(--out) backwards; }
+tr:hover { background: #f5f7f8; }
+td { height: 50px; border-bottom: 1px solid #edf0f2; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+td:first-child { width: 58px; padding-left: 28px; font-weight: 700; color: var(--sub); }
+td:nth-child(3) { width: 80px; text-align: right; color: var(--sub); }
+td:last-child { width: 90px; text-align: right; padding-right: 28px; font-weight: 700; }
+.btns { display: grid; grid-template-columns: 1fr 1.6fr; gap: 8px; padding: 18px 28px 24px; }
+#reset { height: 54px; background: #e8ebee; font-weight: 600; }
+#reset:hover { background: #dce0e4; }
+
+.pin { position: absolute; transform: translate(-50%, -100%); margin-top: -8px; padding: 3px 9px; background: var(--ink); color: #fff; font: 700 13px/20px "Pretendard Variable", Pretendard, "Malgun Gothic", sans-serif; white-space: nowrap; box-shadow: 0 2px 6px rgb(0 0 0 / .3); animation: drop .4s var(--out); }
+@keyframes drop { from { transform: translate(-50%, calc(-100% - 36px)); opacity: 0; } }
+.pin::after { content: ""; position: absolute; left: 50%; top: 100%; margin-left: -6px; border: 6px solid transparent; border-top: 8px solid var(--ink); border-bottom: 0; }
+.pin.answer { background: var(--green); color: var(--on-green); }
+.pin.answer::after { border-top-color: var(--green); }
+
+@media (max-width: 1180px) { [data-view=result] #result { gap: 20px; padding: 18px 24px; } #score { width: 240px; } #off { gap: 20px; } #next { width: 140px; } }
+@media (max-width: 820px) {
+  #setup { grid-template-columns: none; grid-template-rows: 34vh minmax(0, 1fr); }
+  #side h1 { padding: 16px 20px 12px; font-size: 26px; }
+  #pick { padding: 0 20px 12px; }
+  #opts { padding: 8px 20px 16px; }
+  #zoomout { left: 12px; top: 12px; }
+  #stage { bottom: calc(36vh + 50px); }
+  #panel { left: 0; right: 0; bottom: 0; width: auto; }
+  #mapbox { height: 36vh; }
+  #tools { top: 10px; left: 10px; }
+  #tools button { height: 40px; padding: 0 12px; }
+  #hud { top: 10px; right: 10px; height: 40px; }
+  #hud div { padding: 2px 10px; }
+  #hud b { font-size: 15px; line-height: 20px; }
+  #hud small { font-size: 11px; }
+  #clock { top: 58px; min-width: 96px; padding: 2px 14px 7px; }
+  #time { font-size: 22px; line-height: 30px; }
+  [data-view=result] #result { grid-template-columns: 1fr auto; gap: 12px 16px; padding: 16px 20px 20px; }
+  #score { grid-row: 1; grid-column: 1 / -1; width: auto; }
+  #off { display: contents; }
+  #off > div { text-align: right; }
+  #dist { font-size: 19px; line-height: 27px; }
+  #next { grid-column: 1 / -1; width: 100%; }
+  [data-view=final] #panel { flex-direction: column; }
+  [data-view=final] #summary { width: auto; height: 60%; }
+  #summary .sum { padding: 16px 20px 12px; }
+  #final { font-size: 44px; line-height: 50px; }
+  .btns { padding: 12px 20px 16px; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; transition-delay: 0s !important; } }
+</style>
+</head>
+<body>
+
+<div id="setup">
+  <div id="atlas">
+    <svg id="korea" aria-hidden="true"></svg>
+    <button id="zoomout" hidden><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 3L5 8l5 5"/></svg>전국</button>
+    <div id="tip"></div>
+  </div>
+  <div id="side">
+    <h1>어디게</h1>
+    <div id="pick">
+      <div class="head"><h2>출제 지역</h2><span id="count"></span><button id="all">전체 선택</button><button id="none">전체 해제</button></div>
+      <div id="sidos"></div>
+      <div id="gu-wrap"><div id="gu"></div></div>
+    </div>
+    <div id="opts">
+      <div class="opt"><label for="rounds">라운드</label><input id="rounds" type="range" min="1" max="20"><output id="rounds-out"></output></div>
+      <div class="opt"><label><input id="timed" type="checkbox">시간 제한</label><input id="seconds" type="range" min="10" max="600" step="10" aria-label="라운드당 제한 시간"><output id="seconds-out"></output></div>
+      <div id="keyrow" hidden><label for="key">네이버 지도 Client ID</label><input id="key" type="text" autocomplete="off" spellcheck="false"></div>
+      <div id="notice" role="alert" hidden></div>
+      <button id="start" class="go">시작</button>
+    </div>
+  </div>
+</div>
+
+<div id="game" data-view="guess" hidden>
+  <div id="stage"><div id="pano"></div></div>
+  <div id="tools"><button id="exit" class="dark">나가기</button><button id="home" class="dark">처음 위치로</button></div>
+  <div id="clock" class="dark"><b id="time"></b><i id="fuse"></i></div>
+  <div id="hud" class="dark"><div><small>라운드</small><b id="round"></b></div><div><small>점수</small><b id="total"></b></div></div>
+  <div id="cover" role="status">
+    <svg id="roulette" aria-hidden="true"></svg>
+    <div id="msg"></div>
+    <div id="cover-btns" hidden><button id="retry">다시 시도</button><button id="back">설정으로</button></div>
+  </div>
+  <div id="panel">
+    <div id="mapbox"><div id="map"></div></div>
+    <button id="confirm" class="go" disabled>지도에서 위치 선택</button>
+    <div id="result">
+      <div id="where"><small id="where-label"></small><b id="addr"></b></div>
+      <div id="score"><b id="pts"></b><div id="bar"><i id="fill"></i></div></div>
+      <div id="off"><div><small>거리</small><b id="dist"></b></div><button id="next" class="go"></button></div>
+    </div>
+    <aside id="summary">
+      <div class="sum"><h2>최종 점수</h2><b id="final"></b><span id="outof"></span></div>
+      <div id="rows"><table aria-label="라운드별 점수"><tbody id="log"></tbody></table></div>
+      <div class="btns"><button id="reset">설정 바꾸기</button><button id="again" class="go">다시 하기</button></div>
+    </aside>
+  </div>
+</div>
+
+<script>
+/* 시군구 경계 (통계청 2018년 경계를 2026년 7월 행정구역에 맞춰 병합·단순화) */
+const SHAPES = {"서울 종로구":"M1068 1122l-7-4-5 2-5-11-11 0-10-7 8-8-2-15-7-11-14 3-7 5 1 13 3 6-1 2 0 1 0 1 4 2 0 1 0 5 0 4 0 3 0 1 0 5-3 1 10 13 7-3 39-3z","서울 중구":"M1022 1134l1 2 1 2-1 1-2 1-1 1-1 0-1 0 0 1 1 0 1 1-1 5 5-4 13 2 8 7 8-3 3 6 14-19-2-9-39 3z","서울 용산구":"M1019 1148l-6 13-9 5 5 7 0 9 24 11 4 0 19-19 7-8-7-10-3-6-8 3-8-7-13-2z","서울 성동구":"M1056 1156l7 10 19-2 12 8 13-32-11-2-13-11-9 3-6-2 2 9z","서울 광진구":"M1094 1172l10 3 14 0 19-18 5-14-8 1-3-3 2-12-3-3-8 4-10-2-5 12z","서울 동대문구":"M1068 1128l6 2 9-3 13 11 11 2 5-12-7-23 1-13-22 11-16 19z","서울 중랑구":"M1130 1126l13-20-2-6 3-5-1-14-9-1-15 0-13 5 0 7-1 13 7 23 10 2z","서울 성북구":"M1068 1122l16-19 22-11 0-7-7 1-10-10-15 15-1-3-6 1-9-5-3-8-19-12-7 4 7 11 2 15-8 8 10 7 11 0 5 11 5-2z","서울 강북구":"M1089 1076l-6-7-14-16-10-4 5-20-8-13-13 4 1 13-11 11 4 10-1 10 19 12 3 8 9 5 6-1 1 3z","서울 도봉구":"M1083 1069l7-14 4 4-6-30 3-15-3-8-13 2-4-9-10 0-4 4-1 13 8 13-5 20 10 4z","서울 노원구":"M1134 1080l1-7 5-6-1-9 0-1-3-2-4 0-2 1-1 0-4-1-1-5 0-1 1-1-2-6 2-5 1-1 0-4 1-2-4-8 2-5 1-1 1-3-10-5 0-1-2-3-1 0-14 1-9 9-3 15 6 30-4-4-7 14 6 7 10 10 7-1 13-5z","서울 은평구":"M1015 1071l4-4-5-20-7-6-19 13-9 1-7-4 6 5-9 33-1 21-10 1 0-5-4 3 16 15 1-2 3-3 1-2 3-3 1-1 2 1 0 2 0 1 1 0 2 0 2 0 0-1 1-2 4-3 0-1 0-1 0-1 11-8-1-2 8-9-1-13z","서울 서대문구":"M1009 1089l-8 9 1 2-11 8 0 1 0 1 0 1-4 3-1 2 0 1-2 0-2 0-1 0 0-1 0-2-2-1-1 1-3 3-1 2-3 3-1 2 12 8 2 1 1 0 1 1 2 0 1 1 2 1 0 1-1 1 0 1 0 1 0 1 6 3 2 1 2-1 1 0 4-1 2 0 1 0 5 0 2 0 2-1 1-1 1 0 1 0 1-1 2-1 1-1-1-2-1-2-10-13 3-1 0-5 0-1 0-3 0-4 0-5 0-1-4-2 0-1 0-1 1-2z","서울 마포구":"M1018 1141l-1 1-2 1-2 0-5 0-1 0-2 0-4 1-1 0-2 1-2-1-6-3 0-1 0-1 0-1 1-1 0-1-2-1-1-1-2 0-1-1-1 0-2-1-12-8-16-15-5 13-18 6 22 16 14 8 5 7 21 0 11 7 9-5 6-13 1-5-1-1-1 0z","서울 양천구":"M947 1191l1-2-1 0 3-3 2-4-1 0 0-1 0-1 1 0 0-1 0-1-1 0 0-3 6-5 1 0 2-1-7-17-14-2-1 5 0 1 1 3 0 1 0 1 0 9-19 4-4-12-1-2-1-2-2-2 0-2-3 1 0 2-1 1-2 1 4 12-3 15 2 5 1 0 3 1-1 1 2 2 2 2 8-5 6-3 8 4 0 1 9 2 0-5z","서울 강서구":"M931 1128l-41-33-5 7 3 10-5 6-2 2 0-1-3 5-2 1-3 1 0 4 0 1-3 2-1 1-1 1 2 5-1 0-1-2-4 5-1 0-1 0-3 1 0 1 1 1 1 0 0 1 3 3 1 2 1-1 2 0 7 3 2 0 2 2 1 0 3 8 4-2 0-1 7-5 4 3 1 0 2 0 3 0 2 0 2-1 1-1 0-2 3-1 0 2 2 2 1 2 1 2 4 12 19-4 0-9 0-1 0-1-1-3 0-1 1-5 14 2 0-8z","서울 구로구":"M909 1191l-2 1-1 0 0 2-3 7-2 1-2 0-1 1 0 1 7 5-1 0 1 5-1 4-1 4-1 0-2 1 0 1 0 1 0 1 2 1 1-3 5 0 5-1 1 0 10 3 1-8 5 0 12-13 2 5 6 1-2 4 20 6 0-1 0-1 3-4-6-4-3-20-10-9-2 4-3 3 1 0-1 2 0 5-9-2 0-1-8-4-6 3-8 5-2-2-2-2 1-1-3-1z","서울 금천구":"M948 1215l7 21 4 3-2 5 6 3 5 14 0 1 2 2 1 2 2 0 1 0 2 0 1-3 1-1 2-1 5-2 1-1 1-2 0-1 4-5 0-1-5-6-6-1 0-3-1-3 0-1-4-8 3-4 0-1-3-1 1-2-8 2z","서울 영등포구":"M1004 1166l-11-7-21 0-5-7-14-8 0 8 7 17-2 1-1 0-6 5 0 3 1 0 0 1 0 1-1 0 0 1 0 1 1 0 10 9 3 20 6 4 6-8 0-1 3-3 3 0 1-1 6-16 0-1 0-1 4 0 1 0 14-2 0-9z","서울 동작구":"M1009 1182l-14 2-1 0-4 0 0 1 0 1-6 16-1 1-3 0-3 3 0 1-6 8 17-5 3-5 21 4 5-3 4 14 4 5 9-2 1-13 0-1 0-6-2-10z","서울 관악구":"M968 1221l8-2-1 2 3 1 0 1-3 4 4 8 0 1 1 3 0 3 6 1 5 6 0 1 2 3 0 2 6 5 0 4 8-3 1 1 1 0 10-2 1-1 0-1 2-6 3-1 4-5 11-4-1-3 0-2 1-1-5-9-1-4-9 2-4-5-4-14-5 3-21-4-3 5-17 5-3 4 0 1 0 1z","서울 서초구":"M1033 1193l2 10 0 6 0 1-1 13 1 4 5 9-1 1 0 2 1 3 6-4 1-5 5-1 9 13 9-3 6-7 4 19-2 7 9 8 18 0 2-11 8 1 5-4 6-11-9-20-27 8-7-17-6 1-14-39-7-3-19 19-4 0z","서울 강남구":"M1056 1174l7 3 14 39 6-1 7 17 27-8 9 20 9-6 8 3 6-8-17-26-27-10-1-22-10-3-12-8-19 2z","서울 송파구":"M1104 1175l1 22 27 10 17 26 1-3 6 2 0-7 9 1 14-26-16-5 3-12-21-11 4-11-12-4-19 18z","서울 강동구":"M1137 1157l12 4-4 11 21 11 15-28 16 0-5-36-7 2-16 11-16 2-11 9z","부산 중구":"M2699 3592l-10-8-4 0-5 13 4 7 9-1 1-7 3 2-2-4 4 1z","부산 서구":"M2685 3584l-1-20-11-1-13-3 6 4-3 13-1 3 3 2 1 7 1 1 1 0 1 2 1 1 1 2-2 4 6 8 0 2-1 2 0 1-1 3 0 2-1 2-1 4-1-1-1-1-2 0 5 27 9-10-4-12 6-2 1-20-4-7z","부산 동구":"M2699 3592l5-4-3-5 7 1-6-5 1-3 5-1-3 4 3 3 8-11-1-12-19-5-2 6-10 4 1 20 4 0z","부산 영도구":"M2713 3599l0-3-9 4 1 3-3-1 0 3-14 1 3 9 18 16 6 0 1 8 9 1 4 9 5 2 6-11-12-11 8-3 4-6-10 5-3-7 3-4-3 4-1-5-13-11z","부산 부산진구":"M2684 3564l10-4 2-6 19 5-1-8 12-2 4-7-4-6 3-8-3-3-5-5-1 4-7-1 0-6-9-2-2-10-3-4-15 5-4 7-1 7-7 6 0 15 4 6-3 16z","부산 동래구":"M2702 3505l11 3 15-7 5 5 20 5 3 5 0-2 1-15-5-9-21-7 2-5-7-4-13 0-14 27z","부산 남구":"M2716 3571l0 6 6 1-3 4 4 1-7 8 7 5 13 0 2-5 2 15 3 3 5-1-2-2 6-7 3 3-4 6 4-6-3-3 2-2 9 4 4-19-7-16-6 9 4-7-4-3-3 2 2-3-8-7-5-18-10 3-4 7-12 2 1 8z","부산 북구":"M2699 3501l14-27-1-4-13-1 5-10-4-6 2-8-10-6 9-13-14-3-13 3-14 38 1 5 0 6-2 12 0 3-1 2-1 2-2 2-2 3 3 7 24 7 4-7z","부산 해운대구":"M2756 3514l13 25 6 0 6 8 6-5-3 7 11-8 14 4 11-5 3-17 8-5-1-15-10-2-4 9-4 0 0-7-20-9 7-22-6-8-5 0 1-8-9-7-15 24-7 3 1 10-7 4 5 9z","부산 사하구":"M2663 3577l-4-1-5-1-1 1-1 0-5 7-13-5-4 4 0-19-19 27 3 2-5 10-3 24 11-12 5-21 5 1-4 24 2 10 3-1-3 1 5 23 7 5-2 12 6-9 4 1-6-7 8-1 2-3-7-2-1-4 13-1 3 13 12-4-5 1-3-9-4-27 7 4 2-6 1 7 2 0 1 1 1 1 1-4 1-2 0-2 1-3 0-1 1-2 0-2-6-8 2-4-1-2-1-1-1-2-1 0-1-1-1-7-3-2z","부산 금정구":"M2752 3490l7-4-1-10 7-3 15-24-5-3 0-7-14-3 6-34-16-7-17 2-11 12-3-3-10-1-9 21-9 13 10 6-2 8 4 6-5 10 13 1 1 4 13 0 7 4-2 5z","부산 강서구":"M2660 3464l-2 2-1 1-2 1-7 3-7 2-18 2-3-1 0-1-1 0 0-1-1 0-2 0-1 0-1 1-6 5-1 1-5 3-6 1-2-3-1-1-1-1-2 1-1 0 0-1-1 1-2 1 1 1 2 2-5 3-11-1-1 1-1 0-1 0-1 1 0 1-2 2-1 0-1 0-1 2-4 5-1 1-1 0 2 3 1 1 2 8 0 2 4 5 0 1-1 2 1 8-6-2-1 2 2 1 1 0 0 1 1 5 1 2 1 1 1 1 0 1-3 0-2 1 0 5 0 1-1 2-2 1 0-1-1-1-3-5-1-1 0-1 1 0 0-1 1 1 3-2 0-1 1-2-3-3-1-1-1 0-4 0-1 0-11 4-1 0-1 4-12 3-5 1 0-1-11-2-1 0-2-1-2 0-3 2-2-1-3 1 0 1 7 15 4-1 7 10 15 4 4 14 1 0 2 2-1 7-5 4-9 0-3 5 12 9 3 6 24-1 2-6-2 8 12 2 5-29 6-12 7 2-4 7-5 32 13 0 2-9 14-5 0-12 4-5 19-27 1-14 0-3 2-10 0-20 5-5 3-3 3-1 1-1 4-3 4-4 2-3 2-2 1-2 1-2 0-3 2-12 0-6zM2539 3641l-4 5-6-2 1-30-5-4-8 7-6 0 0 5 17 0 0 7-22 4 0 6-12-1 0 9 10-2-5 1 1 5 6 2 6 7-5 7 7 4 0 4-9 1 19 10-6 5 2 4-4 1 3 9 7 0-2 6 10-8 1-10-6-4 1-5 13-26z","부산 연제구":"M2730 3542l10-3-3-4 4-14 6-2 6 5 3-8-3-5-20-5-5-5-15 7-11-3 2 10 9 2 0 6 7 1 1-4 5 5 3 3-3 8z","부산 수영구":"M2756 3516l-3 8-6-5-6 2-4 14 3 4 5 18 8 7 5-4-2-7 3-6 13-2-3-6-13-25z","부산 사상구":"M2673 3563l3-16-4-6 0-15 7-6 1-7-24-7-3-7-4 4-4 3-1 1-3 1-3 3-5 5 0 20-2 10 0 3-1 14 0 19 4-4 13 5 5-7 1 0 1-1 5 1 4 1 3-13-6-4z","부산 기장군":"M2831 3518l6-5 3 3 4-2 1-10 4-2 0-6-7-9 4-11 7 6 3-3 5-10-2-7 6-3-5-3 7-2-1-14-10 3-4-4 1-4 6 1 2-8 1 2 4-1 3-4 5-40 16-12 7 8 7 1 4-12 2 6-1-6-4-6-16-5 4-10-4-5 2-9-14-22-6 3-6-3-1 4-25 4-14-9-6 6 5 6-1 10-16 14-23-12-26-5 14 18-6 6-2 13-9 12-4 15 16 7-6 34 14 3 0 7 5 3 9 7-1 8 5 0 6 8-7 22 20 9 0 7 4 0 4-9 10 2z","대구 중구":"M2349 2825l-25-4-5 16 1 3 6 4 21 1 5-13z","대구 동구":"M2352 2832l12 1 18-11 11 5 8 0 4 11 5 3 14 1 9-3 9 3 10 7 17-15 1-8-1-34-18-22 5-14-4-12 6-17-12-12 3-8-10-13-17-5-5-5-36 9-8-4-18 5-12 18 12 12 0 5 7 13-3 12 3 1-1 9 5 19 0 9-4 4 4 11-3 4-5-3-4 3-8 11 3 3z","대구 서구":"M2324 2821l2-6-22-6-3-6-9 3-5 8-6-2-8 5 4 10-1 2-1 2 7 4-1 2 17 9 21-9z","대구 남구":"M2320 2840l-1 9-7 6-1 0-1 2-1 0-3 5-2 4 2 1 1 0 2 4 0 1 0 2 2 2 3 0 1-1 2 5 0 1 13 11 3-1 13-18 1-28-21-1z","대구 북구":"M2349 2825l-3-3 8-11 4-3 5 3 3-4-4-11 4-4 0-9-5-19 1-9-3-1 3-12-7-13 0-5-12-12-11 9-14 1-12 6-3 11-8-14-12-5-2 5 7 17-1 23-4 11-17 17-3 16 1 0 0-1 6-1 11 5 6 2 5-8 9-3 3 6 22 6-2 6z","대구 수성구":"M2347 2845l-1 28-13 18 32 6 15 0 2 0 0 2 1 2 1 0 11 2 1 1 5 1 6 5 8-7 6 2 14-12-7-20 8-9 5 0 2-11-4-10 3-1-9-3-9 3-14-1-5-3-4-11-8 0-11-5-18 11-12-1z","대구 달서구":"M2275 2831l-8-1-7 7-15-5-7 10-4 18 4 7 7 6 1 11 5-4 19 9-4 5 5 0 12 18 6 1 4-3 10 17 9-2 4-5-2-15 14-4 2-9-13-11 0-1-2-5-1 1-3 0-2-2 0-2 0-1-2-4-1 0-2-1 2-4 3-5 1 0 1-2 1 0 7-6 1-9-1-3-21 9-17-9 1-2-7-4z","대구 달성군":"M2281 2812l-11-5-6 1 0 1-1 1 0 1-3 3-1-4-1 0-7-8-1 0-3 2 0 1 0 1-1-1-1 0-3-1-2 2-4-4-3-9-1-2 0-1 2-1 3-3 1-8 2-12 0-1 0-1-1 0-1-1-5-2-3 0-4-3-2 0-1-1-1 3-2 5-1 0-4 0-2 0-8 4-1 0-3 3-1 1-1-1-1 5-1 1-1 0-1 0-3 8-4 6-1 2-1 2-1 2-1 1-5 1-1 1 0 2 0 1-2 5-6 18 0 1-1 0-1 2 0 1-1 0-2 10 0 1 0 5 1 1 1 0 1 0 1 0 1 0 2 0 13 0 6 0 5 2 5 0 11 2 3 0 2 1 3 1 14 6 4-18 7-10 15 5 7-7 8 1 1-2 1-2-4-10zM2333 2891l-3 1-2 9-14 4 2 15-4 5-9 2-10-17-4 3-6-1-12-18-5 0 4-5-19-9-5 4-1 0-1 1-2 3-1 0-3 5-1 1-1 0-4 0-4 0-16 0 0-3-14 0-2 0 0 3-1 0-2 0-1 0 0 3-2 0-1 0-1 2-1 0-3 4-1 2-5 11 0 1 0 1-1 2 0 1-2 3-1 1-1 1-1 2-3 4-1 4-3 5 7 11 32 22 3 14 0 1 0 1 0 1-2 3-11 10-18-4-8-1-1 0-15-6-2-1-5-1-1 1-1 1-1 1-2 2 1 14 7 14 31 30 1 13-13 16-7 4-3 1-1 1 0 1 9 3 1-3 1 0 2 0 6-4 1-1 1 0 4-2 1 0 1 1 1 1 7-4 1-1 4-3 0-1 1 0 1-1 1 0 2 1 8-7 1 1 1 0 0-1 1-2 4-5 1 0 1 0 3 1 1 0 3-2 0-1 1 0 1-1 3 3 2 1 8-3 2-1 1 1 1 1 0 4 19-4 1 0 3-10-2-1 0-2 1-12 1-4 0-2-1-4 1 0 1-1 3 0 1-1 2-3 0-1 9-3 1 0 1-5 0-1 2-5-1-2 1-7-5-10 3-2 5-3 5-1 2-3 7-6 1 0 2-1 1 0 3-6 0-1 1-1 4 2 1 0 1 0 1-1 5-3 4 4 2 2 3 1 2-3 0-1 2-1 5 0 2-1 1 0 3-1 3 2 0 5 1 1 0 1-1 1-1 1-2 2 2 3 0 1 1 0 1 0 1 2 0 1 1 2-2 2 0 1-1 1 0 3 4 4 0 1 1 2 2 0 2 1 0-1 2-2 5-2 5 1 2-1 3-1 1-3 7-4 5-5 4 1 4-1 4-1 2 0 1 0 3-6 1 0 1-1 3-2 1-1-2-9 3-3 1-1-1-5 1 0 0-1-1-9-4-9-1 0 0-3 0-2-1-5-3-6 0-1 0-3 1-2-6-5-5-1-1-1-11-2-1 0-1-2 0-2-2 0-15 0z","인천 영종구":"M576 1291l-5-4-2 3-8 17 7 1 4 5-2 14 8 8 14-4 0-6 6-3-5-4 5 0 1-3-10-6zM580 1278l19 1 35-23 17-22 22-9 26-5 13-9-4-15-11-11-31-10-7-9-11 3-1-4-6 27-15 8-46 3-37 25-11-1-2 10 3 5 6 1 3 10-6 5 10 0 3 7 0-5 12-6 7 6-3 6 5-5 6 4z","인천 제물포구":"M761 1232l8-2 2-14 15 8-26-19-1-1-11 3 9 11-10-11-13 6 2 4 6-3-2 2-10 4 4-3-3-3-9 16 9 4 3-3-2-7 4-1 3 7 7 3-8 0 10 5-5-1 3 5-10-4-7 2 1-5-3-1-4 2-1 7-3-5 1 4 2 1 6-3 1 3-8 2 3 5-3 1 0 7 1 4 5 0 8-16 2 1-2 5 6 3-1 3-6-2-1 3 5 4-4 7 18 0-2-19 0-3z","인천 미추홀구":"M752 1270l1-1 22-4 20 5 10-4-2-5 6 0 0-4-8-4 4-14-9-5-1-6 1 0-4-2-3-1-3-1-15-8-2 14-8 2-11 16 0 3z","인천 연수구":"M753 1269l3 12-3-8-20 0-8 11 9 0-1 22 6 15 31 23-2 3-7-2 7 2-8 5-17 0 1-7 14 0-46 0 1 8 10 0-4 8-8 2 10 0 1-6 12 0-3 6 4 0 2-10 1 4 7 1 25-2-10 0 0-3 18-3 25-33-9-3-14-6 31-34 1-8-3-5-6 0 2 5-10 4-20-5z","인천 남동구":"M809 1261l3 5-1 8-31 34 14 6 30 4 15-15 12-21-1-5 13-4 1-3 0-1 0-3 0-2-2-7 2-6 8-4-2-16 0-1 0-2-2 0-1 0-5 0-18 7-12-8-7 3-9-10-3 11-3 1-14-4-1 0 1 6 9 5-4 14 8 4z","인천 부평구":"M862 1228l-1-1 0-1-4-2-5-6 0-1-3-2-2 0-2 0-1-1-2-1-1 0 0-9 0-2 1-1 0-1-1-7 0-2 3-6 3 1 6-2 1 0 1-4 0-2 1-2-11 0-12 0-35 0-5 7 8 15-3 3 3 4 0 1 2 1-1 1 5 7-8 2 0 4-5 5 2 2 14 4 3-1 3-11 9 10 7-3 12 8z","인천 계양구":"M883 1118l-1 0-3-2-2-2-2 3-3-1-1 0-9-4-1 1-3 1 0 1-4 0-1 0-1 2 0 2 0 1-1 0-8-12-4-1-2 0-1 2-5-1-2 0-1 0-6 5-4 9-26-6 1 7 13 4 0 4 0 1 4 3-3 6 10 6-5 11-9 0-3 6-6 1 4 11 35 0 12 0 11 0 0-12 0-2 4-16-1-1 0-1 3-1 1 0 1 0 4-5 1 2 1 0-2-5 1-1 1-1 3-2 0-1 0-4 3-1 2-1 3-5 0 1 2-2z","인천 강화군":"M400 1015l-2-3-15 11-15 0 0 4 10 6 8-4 10 7-1 6 13 1 4-10zM508 954l-9-6-21 7-3 3-1 28-4 5-11-2 16 16 24 13 8 12-2 13 12 13 2-6 24-16 5-16-10-13-19-2-19-16-1-17zM457 885l-1-3-7 3-15-1-12 11-3 9 3 8-5 10-10 6 22 21 8-13 5-2 10 2 15-5 10 6 19-11 13-16 2-7-7-11-9 6-15 0zM596 875l-2-5-8-2-10 10-17-1-5 16-30 17 5 28-2 17 3 4-4 1 0 25 6 11 21 4 5 4-3 6 13 14 6 24-11 12-26 5 7 4 3 12 0 3-6 3 28 19 34 0 12 5 1-6 12-4 1-6 20 9 7-3 0 6-8 3 11 10 8-7-7-5 5-6-7 1 4-14 19-7-3-7-4 3-3-14-8-10 4-1-3-9 8-5 0-4-8-3-5-7 7-27-10-15 11-31-12-14 1-9-6-12-40-25z","인천 옹진군":"M476 1433l-4-5-3 13 4-1 15 7 10 5 0 3 20-5 6-10-11-3-3 8zM329 1428l-6 0 2 6-10 18 1 16-6 10 6 0 4-9 5 1 2 3-3 5 2 2 6-4 4 8-5 3 6 4 24-5-3-8 5-3 1 3 12-11-13-6-7 1-3-9-8-5-8 4 1-10-6 0zM631 1456l-5-9 9-1-1-5 5 0 4 5 4-4-6-12 3-7-8-6-10 0-4-5-4 4-12 4 2 3-4 5-12-2 2 8-6 3 4 5-3 2 2 24 16 1 5 7 10-15zM623 1163l-12-7-2 7-17 11-4 10 8 2 6-6 11 3 3 6 5-1-2-16 5-1zM499 1144l-8-4 10 15 6 3-1 20 7-9 5 5 15-5 17 4 2-4 0-8-25 4-8-4-5-12-7 0z","전남광주 동구":"M1052 3579l-9-2-8-15-11 1-11-4-3-4 3-7-13-9-7 1-11-5-8 14 2 2 16 23-14 10 8 19-2 5 10 18 16 1 9-14 21-8-2-11 11-8z","전남광주 서구":"M974 3549l-16-10-2-9-37-8-1 7-11 6 5 24-9 8 3 6-5 10-11 5 2 8-4 3 2 8 14 2 22-15 19-4 2-9 11 2-1-30 9-5 10 3z","전남광주 남구":"M976 3551l-10-3-9 5 1 30-11-2-2 9-19 4-22 15-14-2-14 19-11 4-14 3 2 9 7-6 2 9 5 2 17-8 10 10 9-2 6-9 14-3 10-13 12 4 12-8 5 4 10-3 12-11 2-5-8-19 14-10z","전남광주 북구":"M1052 3579l6-5-2-8 1-30 9-3 0-6-17-16-11 0-3 5-7-2-2 6-3-1-7-12 5-10-12-13 1-9-15-17-3-10-16-6-16 11-8-1 0-4-1 1-6 4-1 1-1 0-1 0-2 0-1 0-1 1-1 1 0 1 0 1 0 1-1 1-2 1-2 0-1 1-5 2 0-1-1 0-1 0-1 0-3 4 0 1-3 2-1 0 0 1 2 5 6-2 10 9-4 19 5 4 1 8-7 6-8-2-2 4 37 8 2 9 16 10 8-14 11 5 7-1 13 9-3 7 3 4 11 4 11-1 8 15z","전남광주 광산구":"M919 3522l2-4 8 2 7-6-1-8-5-4 4-19-10-9-6 2-2-5-8-3 0 5-12 5-1 1-3 3-1-2-7 0-6-4-28-13 1-1 5-9 0-1 1-2 1-3-2-6-9 3 0 1-1 2-9 0 0 1-1 2-1 1-1 1-1 1-1 2-1 1-2 8-1 1-1 1-1 3 0 1-2 4-2 4 1 6 0 1-1 2-2 1-1 0-7 3-3 1-9-5-1-1 0-1-1 0-1 0-2 3-5 8-1 11-1 2-2 0 0-2-1-1-2 0-9 2-2-2-3 1 0 1 15 19-1 3-13 5-1 12-6 6 6 3-1 23 3 6 11 4 0 6 12-3 1-4 9 5 7-6 3 4 16 2 3-6 18 20 6 2 8 21 11-4 14-19-2-8 4-3-2-8 11-5 5-10-3-6 9-8-5-24 11-6z","대전 동구":"M1464 2278l-3 12-7 1-10-23 2-7-3 1-10 19-17 19-3 19 12 21-1 9-8-3-8 3-8-10-8 12-4 1 1 4-6 0 1 3 11 11 9 17 7 4 8 15-8 2-2-4-15 5 10 21-10 16 7 1 6 14-5 2-3 9-8 0 2 16-3 4 17 13 10-6-1-6 4-6 8-2-2-8 17-10 4-5-6-23 2-12 9-10-7-14 7-9-4-6 1-8 6-6-2-13 18-15 3-16-1-18 11-10 12 3 5-3-12-11-2-10z","대전 중구":"M1384 2359l-9-9-1 11-10 10-4 9 1 7-5 8 1 8-11 12 4 13 14 10-2 28 9 1 9 15-2 5 12 5 3-4-2-16 8 0 3-9 5-2-6-14-7-1 10-16-10-21 15-5 2 4 8-2-8-15-7-4-9-17z","대전 서구":"M1375 2350l-9-21-15-1-19 19 3 21-15 2 3 12-6 16-8 5-2 10-7 4-1 10-14 9-8 6-1 12 0 10 9 6 1 7 7 1 2-8 14 17 1 9 8 3-3 7 2 10 3 1 10-15-1-6 5-8 9-7-3-8 4-17-4-18 2-7 8-3-4-13 11-12-1-8 5-8-1-7 4-9 10-10z","대전 유성구":"M1366 2329l15-9 2-23 5-10-5-11-20-18 3-7 8-7 1-25-6-11-10-8-12 11-7 0 3 14-6 12 1 7-4 8-7 4-6 16-17 8-4-5-12 2-4 7-7 1-4 28 3 12-3 10-6 4 7 16-8 4-3 4 2 6-6 4 0 31-5-1-6 6 10 15 18 11 9 1 14-9 1-10 7-4 2-10 8-5 6-16-3-12 15-2-3-21 19-19z","대전 대덕구":"M1446 2261l10-13-3-4-11 3-6-4 4-18-3-2-9 3-6 18-9 7-12-7-27 0-8 7-3 7 20 18 5 11-5 10-2 23-15 9 9 21 9 9-1-3 6 0-1-4 4-1 8-12 8 10 8-3 8 3 1-9-12-21 3-19 17-19 10-19z","울산 중구":"M2944 3151l4-14-4-32-11 1-3-5-6 0-11 10-5-5-11 1 4 17-8-2-3-3 1-3-24-6 5 12 0 16 5 5 25 12 5-1 3-7 13 3 3 0z","울산 남구":"M2877 3143l-3 5-6-1-14 17 30 7 1 5 11 9 10 20 4-3 11 11 6-2 3 3 5 4 2 3 0 4 9 7 3 9 11 5 2-4-6-2 4-4 5 2 0-8 5-2 7-16 2 10-1-8-9-14-9 2-4-6 7 3 13-1-2-14-8-2 0-4-2-2 4-4-1-10-23-11-18-1-3 0-13-3-3 7-5 1z","울산 동구":"M2976 3173l7 15-1 11 6 1 5 7-4 6 2 15 4 0 3-8 8-1 0-4 5 1 0 6 11-14-3-4-7 3 1-7 8-3-1-4-8 2 0-6 12 2 2-15-2-2-7 6 0-9 12 1-1-16 5-14-5-14-26 8-6 5-9 30 7 5-1 8z","울산 북구":"M2944 3151l23 11 9 11 17 11 1-8-7-5 9-30 6-5 26-8 1-8 9-6 0-13-2-8-4-2 1-4-7-2 1-3 3 2-11-14 0-15 7-6-2 0 0-1-14-4-1 0-15-8-5 1-3-5-9-1-1-1-1 0-11 1-7-10-9 0-11 9-4 0-5 11-14-2-5 4-7 13 2 13-4 10 5 7-8 21 11-1 5 5 11-10 6 0 3 5 11-1 4 32z","울산 울주군":"M2909 3370l6-1 8-15 8-2 3-8 4-1 3 5 14-7-5-13-9-6 2-12 7-4-1-8 7-5 0-4-6 1 0-3 7-2 0-10-9-2 7 1 9-5-5-6 6-10-4-2-3 8-8 3 3-10-8 0-2-16-8-9 2-2-1-4-6-7-3-3-6 2-11-11-4 3-10-20-11-9-1-5-30-7 14-17 6 1 3-5-5-5 0-16-5-12 24 6-1 3 3 3 8 2-4-17 8-21-5-7 4-10-2-13-11-8-18-3-4-5 6-31-5-10-18-3-21-17-8 6-14-9-4 8-13 1-11-10-7 4-1 8-7-1-4 6-26 5-11 10-6 11 3 5-5 6 0 9 11 19-4 3-5-5-18-6-8 19-13-3-15 15 17 7 1 13-5 16-9 4-11 13-18 7 8 14 6-6 8 10-3 14 10-1 4 6 35-9-3 18 31 16 12 2 2 15 11 11 0 7 17 17 20 14 24-7 4 7-2 8 10 5 6 11-15 20 14 9 25-4 1-4 6 3 6-3 14 22-2 9 4 5-4 10 16 5z","세종 세종시":"M1369 2208l11-4-1-14-9-11 8-2 1-4-6-14-14-1-9-18 4-3-1-5-9 4-2 0-4 2-1 0-2 0-2 0-2-2-1 0-1 0-7 2-1-1 0-1-1-4 0-1-8-9-3-3 0-2-1-1-3 1-2 0-7 0-1 0-1-1-3-2 0-1 0-1 1 0 1-1 2-2 0-3 0-2 0-1 1-4 0-1 0-2-2-1 0-1-2-2 0-2 1-3-1 0-1-1 0-4-1-1-2 0 0-2 0-1 0-2-1 0-2-1-1-2 0-1 0-3 0-1 0-1 1-2 0-1-1 0 0-1-1 0-8 3-2-2 0-1-1-5 2 1 1 0 5-11 2-7 5-1 2-1 3-3 2-2 1-2 1-3 0-1 0-3 0-1 1-6-5-4-4 0-5-3-2-1-1-1-1 0-9-4-7 3-11-5-3 2-9-12-9-3-1-6-13-3-4-7-35-7-2 6-6 1-1 6-17 11 7 4 4 15 12-1 1-5 3 6 2 12-7 14 5 8-5 3-1 8 6 21-9 4 5 5 0 9 13 11 8-1 2 5 5-3-1 7 3 6 6-2 6 5-4 11-8 2-5 12 4 7-14 4-1 9 7 12-10 12 6 7-3 5 3 4 14 3-2 15 10 16-5 7 3 6-2 6 15 6 7 13 13 2 6 12 7-2 3-8 16 2 7-1 4-7 12-2 4 5 17-8 6-16 7-4 4-8-1-7 6-12-3-14 7 0 12-11z","경기 수원시":"M1081 1379l0-2-2-3 1-2-6-9 2-8-12-6-8 12-6 0-15 12-9-5-4 24-5 6-12 2-1 0-3-2-5-1-1 0-1 2 1 0 4 4-4 5 0 2-1 2-1 1 0 1-1 0-1 7-1 0 4 18 2 2 1 1 0 1 2 0 6 0 1 0 1 0 2 3 6 11 0 1 0 1 0 1 1 1 2 1 1 0 1 1 2 1 1 1 1 5 1 0 0 1 7-1 2-3 3 1 1-2 1 1 0-1 2 1-1 1 10 5 1-3 6 3 1 1 1 0 1-1 6 2 1 0 1-1 0-5 5-1 2-3 4-4-1-1 3-5 1 1 0-2 0-1 1 0-2 10 3 2 1 1 1 1 2 0 0-1 1 0 1 0 1 0 1 0 0 2-1 0 1 1 6-6 4-3 1 0 2-6 3-1 2 0 3 0 1-1 1-1 1-1 0-2-1 0 1-3 1-1 0-1-3-1 0-2 1-2 2 0 0-1 1-6-3 1-1 0 0 1-1 0-3 6-1-3 0-1 0-1-3-1-1-1-4-2 0-1 1-1 1-2 1 0 1-4 2-3 6-3 4-2 1 1 2-4 1-4 0-5-2 0-6 5-12-3-2 0-1-1 0-7-1 0-1-1 1-3 1-2 0-1-2-2 0-3-4 0-1 0-1 0-1 0-3-1z","경기 성남시":"M1087 1269l-4 3 0 12 4 3-3 9-5 3 1 10-8 12 0 7 14 4 7 8 13 2 6 8 6-2 21 17 5 2 16-7-4-10 2-8 13-4 9-18 12-5-7-8 5-13 2-8 14-11 1-6-1-20-2-6-6-2-5-16-2 3-7 3-19-5-9-1 0 7-6-2-1 3-6 8-8-3-9 6-6 11-5 4-8-1-2 11z","경기 의정부시":"M1091 1014l9-9 14-1 1 0-1-4 1-1 4-1 13-4 1-1 1-1 1 0 1 0 1-2 1-5 1-1 1-2 7-4 2-3 3-20 1-1 0-2 6-2 0 1 1 0 1 2 1-1 3-1 2-1 1-2-1-3-5-9-11 0 2-3-2-6-17-7-36 18-8 1-7-6-20-2-7 7-5-1 3 15-3 7 8 15 0 12 5 9-3 4 10 0 4 9 13-2z","경기 안양시":"M968 1261l0 1-1 6 0 1-2 0 0 4 0-1 1 3-4 4-1 1-1 8-2 1-1-1-1 0-2 1-1 0 0 1-1 0 0 1-7-4-1 5 0 1 6 2 0 1 0 2 0 6 0 6 2 6 1 7 3 0 1 0 4 2 4 16 8-2 5-12 1 0 1-1 1-1 3-2 4 0 6 0 7 1 1-3 5 10 11 8 4-1-1-9 7-18 6-5 1-7-4-2-3-12-9-6 1-20-1 1-10 2-1 0-1-1-8 3 0-4-6-5 0-2-2-3-4 5 0 1-1 2-1 1-5 2-2 1-1 1-1 3-2 0-1 0-2 0-1-2-2-2 0-1z","경기 부천시":"M909 1191l-2-5 3-15-4-12-2 0-3 0-2 0-1 0-4-3-7 5 0 1-4 2-3-8-1 0-2-2-2 0-7-3-2 0-1 1-1-2-3-3 0-1-1 0-4 16 0 2 0 12-1 2 0 2-1 4-1 0-6 2-3-1-3 6 0 2 1 7 0 1-1 1 0 2 0 9 1 0 2 1 1 1 2 0 2 0 3 2 0 1 5 6 4 2 0 1 1 1 5 0 1 0 2 0 5 0 6 7 1 0 1-1 5 2 0 1 1 0 1 1 1 0 3 0 12 4 3-2 4-6 1 0 0-5 0-3 0-3-1 0-5 1-5 0-1 3-2-1 0-1 0-1 0-1 2-1 1 0 1-4 1-4-1-5 1 0-7-5 0-1 1-1 2 0 2-1 3-7 0-2 1 0 2-1z","경기 광명시":"M914 1223l0 3 0 3 0 5-1 0-4 6 0 1 0-1 2 0 4 0 4 5-1 3 0 15 7 25 9 10 10 0 1 0 4 0 1 0 0-2 0-1-6-2 0-1 1-5 7 4 0-1 1 0 0-1 1 0 2-1 1 0 1 1 2-1 1-8 1-1 4-4-1-3 0 1 0-4 2 0 0-1 1-6 0-1-5-14-6-3 2-5-4-3-7-21 2-4-6-1-2-5-12 13-5 0-1 8-10-3z","경기 평택시":"M918 1750l-3 0-4 2 3 6 6-2zM1148 1556l-16 0-4 7-8 2 1 7-7 2-11-1 0-4-9-3-9 8-7-10-31 11-2 9 3 1-4 1 5 4-4 1 3 15-3 4 4 4-8-1 5 8-5 2 5 7-22-3-3 5-13-1-1 7-6 1-7-2-3-5-11 2-8-7-6 4-11 2-26 49-14 5-29-1-9 1-6 6 8 12 14-2 2 2-4 5 5 2 1-7 10 4-3 5-6-1 6 2 5-1 1 3-2 1 20 36 3-2 4 6-4-6 4-3 7 18 16-3 10 6 8 28 24-15 28-9 17-9 17 0 12 7 28-14 7 3 1 1 2-4 1-1 6-5 3 3 2 2 1 1 1 0 1-5 1-1 1-1 1-1 2-3-1-1-2 0-2-2 0-3 0-1 4-4 1-1 1-1 1 0 1 0 1-1 3-3 2-1 1 0 4 1 3-7 14-2-7-9 4-6 13-4-7-15 6-8 0-7-24-7-8 8-6-8 20-23-4-7-5 3-14-7 2-7 17-2-1-12-12-33 5-7 4 0z","경기 동두천시":"M1123 728l-1 0-1 0-13-5-3 1-11-4-2-1-3 2-2 5-1 0-1 1 0 1 0 2 1 0-5 12-1 1-1 0-3 0-4 6 0 2-3 9-2 0-2 1-2 2-1 2-1 4-1 1-3 2 3 8-6 5 4 10 8 6 20 4 2 12 10 14 22-3 17 12 2-5 9-2 5-7 15-2 6-20-4-2-4-14-19-5-10-23-11-4 3-9-5-6z","경기 안산시":"M995 1397l-2-4-13 1 1-10-6-6-17 4-10-3-1-8 10-10 8-20-4-16-4-2-1 0-3 0 1 0-1 2-13 13-7 3-6-6-6 2-14-3-6 8-10 4-7-1-4 5 0 3 2 4-6 5-14-4-2 0-12 8-1 0-2 9-7-5-17 22 12 7 29 8 24-2 6-5 9 2 9 18 8 4 5 8 0 1 7-5 9-2 0-8 8 2 4-5 9 3 9-9 11 0 10 12 1 0 1-7 1 0 0-1 1-1 1-2 0-2 4-5-4-4-1 0 1-2zM715 1409l-6-2 30-21-1 0-7 1-23 20-5-5 5 8-13 13-4 0 0-7-19-5 13 9 8 13 3 12-1 13 6 5-20 4-2 8 9 1 4 6-3 4-8-1 1 9 9 4 5 9 6-6 5-22 9 0 3 8 8-8 3 9-7 14 7-14 9 3-5-12-17-12 10 5 8-1 0-5 6 4 3-6 6 17-3 17 3-16 6 1 8 6-4 12 3 7 2-2 6-22-2-13-13-25 6-12-1-5-2-3-8-7 10 10 0 3-3 3 2 2-2-1 3-5-5-3-9 4-1 4-32-21 4-5 16 11-17-11-4 5z","경기 고양시":"M1029 1068l7-4 1-10-4-10 11-11-1-13-30-13-8 7-4 15-26 1-2-5 6-1 10-33-3-4 2-7-2-10 7-6 2-10-3-2-15 1-8 10 1 8-11 6-12-3-15-9-15 8-18 4-15-13-1 10-12 9-5 13-5-3-6 4-27-2-20 8-9 8-13-11-3 16 4 10 46 26 11 13 11 5 35 25 41 33 18-6 5-13 4-3 0 5 10-1 1-21 9-33-6-5 7 4 9-1 19-13 7 6 5 20-4 4z","경기 과천시":"M1020 1259l-1 20 9 6 3 12 4 2 5-7 9 3 11-9 12 2 11-4 0-12 4-3-9-8 2-7-4-19-6 7-9 3-9-13-5 1-1 5-6 4-11 4-4 5-3 1-2 6z","경기 구리시":"M1142 1143l11-9 16-2 16-11 2-2-3-2-1-1-2 0-1-1-1-2 0-2 1 0 0-1 2 0 3 0 0-2 0-1-4-3-2 0-8-3-3-9 0-1-1-3 0-2 0-1 0-1 0-1-2-3 0-1-1-1 2-8 1-1 2-2 0-1 1-5-6-7-1 0-6 3-2 1-16-1 0 1 1 9-5 6-1 7 9 1 1 14-3 5 2 6-13 20 3 3-2 12 3 3z","경기 남양주시":"M1139 1057l16 1 2-1 6-3 1 0 6 7-1 5 0 1-2 2-1 1-2 8 1 1 0 1 2 3 0 1 0 1 0 1 0 2 1 3 0 1 3 9 8 3 2 0 4 3 0 1 0 2-3 0-2 0 0 1-1 0 0 2 1 2 1 1 2 0 1 1 3 2 7-6 1-2 2-3 10 1 19 17 1 8 9 6 3 8 1 2 1 4 3 3 8 3 4 3 3 2 2 2 1 0 0 1 14 7 3 4 1 7 0 3 1 4 1 1 1 0 1 0 1 0 0 1 1-1 1 0 5-2 1-1 4-11 2-19 22-42 11-44 17-23 7-29-3 2-8-13 4-4-11-3-3-11 1-18-10-5-7-24-15-16-4 1-13-7-17 1-6-6-1-1 0 2-2 1 0 1-1 1-1 6-19 9-3 3-3 2-1 2-4-1 0-1 0-1-8-6-2-6-2 4-5 0-4 3-11-2-5 5-1 0-2 5 0 1-2 2 1 1 1 0-7 3-1 0-3-2-9-7-1 0-1 1 1 3-1 2-2 1-3 1-1 1-1-2-1 0 0-1-6 2 0 2-1 1-3 20-2 3-7 4-1 2-1 1-1 5-1 2-1 0-1 0-1 1-1 1-13 4-4 1-1 1 1 4 2 3 0 1 10 5-1 3-1 1-2 5 4 8-1 2 0 4-1 1-2 5 2 6-1 1 0 1 1 5 4 1 1 0 2-1 4 0z","경기 오산시":"M1132 1556l-6-15-16-4-3-5 0-15-5-2-1-14-14 3-16-5-16 8 2 6-6 4 2 2-4 4-1-4-3 5 9 7 15 4 9 29 7 10 9-8 9 3 0 4 11 1 7-2-1-7 8-2z","경기 시흥시":"M851 1282l-3 17 10 2 3 4 11 0 3 3 4-4-3-7 2-5-2 5 5-2-2 1 2 11-2-2-4 3-4-3-2 3-10-2-2-3-15-1-8 9 6 2 1 4-9-4-24 32 2 4-12 2-3 8 5 5-62 22 1 0 45-15 4 9 13 1 20 11 17-22 7 5 2-9 1 0 12-8 2 0 14 4 6-5-2-4 0-3 4-5 7 1 10-4 6-8 14 3 6-2 6 6 7-3 13-13 1-2-1 0-1-7-2-6 0-6 0-6-1 0-4 0-1 0-10 0-9-10-7-25 0-15 1-3-4-5-4 0-2 0 0 1 0-1-3 2-12-4-3 0-1 0-1-1-1 0 0-1-5-2-1 1-1 0-6-7-5 0 0 2 0 1 2 16-8 4-2 6 2 7 0 2 0 3 0 1-1 3-13 4z","경기 군포시":"M965 1341l-8 20-10 10 1 8 10 3 17-4 6 6-1 10 13-1-1-10 5-6 8 3 2-20 8-4 3-17-11-8-5-10-1 3-7-1-6 0-4 0-3 2-1 1-1 1-1 0-5 12z","경기 의왕시":"M1064 1349l-2-7 10-14 0-7 8-12-1-10 5-3 3-9-4-3-11 4-12-2-11 9-9-3-5 7-1 7-6 5-7 18 1 9-4 1-3 17-8 4-2 20-8-3-5 6 1 10 2 4 1 0 5 1 3 2 1 0 12-2 5-6 4-24 9 5 15-12 6 0z","경기 하남시":"M1165 1226l19 5 7-3 2-3-3-3 2-9 9 7 8 0 3-4 2 4 9-2 23 5 0-8 8 0 4-6-3-15 11 0 14-8-1-7-3-4-14-7 0-1-1 0-2-2-3-2-4-3-8-3-3-3-1-4-1-2-3-8-9-6-1-8-19-17-10-1-2 3-1 2-7 6-2 2 7-2 5 36-16 0-15 28-3 12 16 5z","경기 용인시":"M1081 1379l5 4 3 1 1 0 1 0 1 0 4 0 0 3 2 2 0 1-1 2-1 3 1 1 1 0 0 7 1 1 2 0 12 3 6-5 2 0 0 5-1 4-2 4-1-1-4 2-6 3-2 3-1 4-1 0-1 2-1 1 0 1 4 2 1 1 3 1 0 1 0 1 1 3 3-6 1 0 0-1 1 0 3-1-1 6 0 1-2 0-1 2 0 2 3 1 0 1-1 1-1 3 1 0 0 2-1 1-1 1-1 1-3 0-2 0-3 1-2 6 2 10 15 13 24-3 15 4 12-4 5 13-4 8 7 9 0 10-10 10-13 1 1 4-4 4 0 13-5 4-2 14-4 0-5 7 12 33 9-2 6 4 2-3 8 0 25 7 18-20 0-7 34-12 3-15-3-7 11-11 4 2 4 20 11 2 16 26 16-14 20 20 6-8 11 2 3 5 11-7 7 13 13 6 1-7 6-4-2-6 2-6-9-8 9-11 3-16-3-5-10-3 0-28-8 3-24-6 6-9-7-9-7 4-10-4-15-16 3-19-3-4 8-22-2-6-16-4-12 4-4 6-5-7-9 3-4-4 4-5-3-30 5-10-4-12 4-8-2-8-13 3-14-13-6 2-2-6-17 5 4 9-16 18-8-19-40 10-4-3-16 7-5-2-21-17-6 2-6-8-13-2-7-8-14-4-10 14 2 7 12 6-2 8 6 9-1 2 2 3 0 2z","경기 파주시":"M992 952l2-6-3-3 8-30-5-2-4 4-7-5-12-1 2-11 5-3-2-12-6-8 7-4 1-11 10-1 3 3 7-3-2-5 10-22-1-33 8-10-5-7 10-3 3-17 6-4 2-1 2-9 7-4 1 0 1 0 2-12 2 0 2 0 5 0 1-2 0-1 0-1-1-1 2-2 3 1 1-1 2-2 0-1 0-2 0-2 0-1 2-2 0-8-7-1-1 0-6-7-1 0-1 0 0-1-2-3-1-1-1-1-1-1 0-1 0-1-8 1-1 1-2 1-1-1-1 0-2 5-5 4-3 4-6 7-12 7-4-1-3-1-4-1-1-1-10-3-1 0 0-3-10-4-1 0-2 2 1 19 1 0 0 2-2 4-6 2-8-3-2-1-18-16-1-1-3 1-3 3-2 3 0 1 0 2-1 4-2 13 0-4-1 0-3 0-2 4-6 2-3-1-1-3 1 0 1-2-5-5-1 0-3-2-1-1 0-1 1 0 1 0 1-1-1-1-1 0-1-1 0-1 0-3-5-12-6 0-2 4-6 6-9-2 1 6-6-6-6 0-14 11-3 7-8-3-6 4-8-6-1-4-4 0-13 18-13 2 0 15-3 6-1 15 13 6-5 5 1 10-6 10 3 2-1 4 6-3 1 5-8 2 1 8 9-4 7 5-11 23-15 2-1 4 10 5-7 54 14 49-5 32 13 11 9-8 20-8 27 2 6-4 5 3 5-13 12-9 1-10 15 13 18-4 15-8 15 9 12 3 11-6-1-8 8-10z","경기 이천시":"M1394 1553l12-1 13 18 32 6 5 16 9 5-3 5 4 16-3 10-5 2 3 4-5 6-14 6 8 6 6 0 11-10 31 17 11-7-4-13 10-14 15 1 7 5 0-7-8-12 14 1 18-13-1-20 4-21-8-14 4-7-2-3-12 2-2-10-14-17-18 3 3 11-5 6-10-11-5 6-20 2-9-9 12-17-5-40 9-6 1-7-7-22 14-27 0-10-15-6-2-7 2-4-6-2-5-9-10 1-10-5-15-19-17 9-6-5-30 31-11 7-13-1-4 6-6-1 1 7-8 8 2 7-14 6 8 11-9 6 2 6-8 22 3 4-3 19 15 16 10 4 7-4 7 9-6 9 24 6 8-3 0 28 10 3z","경기 안성시":"M1146 1730l0 1 1 1 1 0 1 0 2 0 2 1 0 1 6-1 0-1 5-3 1 0 2 0 1 0 1 1 2 1 2-1 1 0 1 0 3 0-1 0-3 4 0 2 3 0 5 2 1 0 6-1 4 0 0 1 0 2 0 1 1 2 1 1 2 0 1 1 3 0 3 3 3 0 1 0 2 0 1 0 1 0 1 2 2 7 1 1 4 4-1 3-1 4 9 1 6 5 0 1 2 0 3 0 1 0 2 3 0 1 2 1 3 1 4-1 0-2 3-1 2 3 1 1 1 1 0 1 1 0 8 2 1 1 1 0 3 5 2 1 1 0 5 12 1 0 0 1 1 0 13-22-6-15 10 2 6-6 9-1 18-17 7 5 14-1 3-9 7-6 11-4-13-16 6-13 18-3 5-4 6 2 10-10 5 1 3-8 7-4-2-21 9-9 15-1 14-6 5-6-3-4 5-2 3-10-4-16 3-5-9-5-5-16-32-6-13-18-12 1-3 16-9 11 9 8-2 6 2 6-6 4-1 7-13-6-7-13-11 7-3-5-11-2-6 8-20-20-16 14-16-26-11-2-4-20-4-2-11 11 3 7-3 15-34 12 0 7-18 20-25-7-8 0-2 3-6-4-9 2 1 12-17 2-2 7 14 7 5-3 4 7-20 23 6 8 8-8 24 7 0 7-6 8 7 15-13 4-4 6 7 9-14 2-3 7z","경기 김포시":"M883 1118l5-6-3-10 5-7-35-25-11-5-11-13-46-26-4-10 3-16 5-32-14-49-30 2-26 18-15-2-16-15-26-12-4 13-1 6 6 3-5 5 11 15-8 31 10 23 0 9-6 11 11 5 3 6-10 8 15 27 4 20 4 7 5-3 5 5 4-6 3 5 9 1-1 6 20-12 0 1 6 2 2-1 2-3 0-1 3-7 0-1 0-1 0-1 0-1 1-1 1 0 2-1 3-8 4 0 1 0 1-2 1-1 2-4 2-3 8 2 1 0 9 6 2 0 14 12 2 1 4 5 1 0 1 2-1 4-1 1 0 2 4-2 6 5 0 1 1 0 1 1 4 4 1 1 1 1 1 0 2 0 5 1 1-2 2 0 4 1 8 12 1 0 0-1 0-2 1-2 1 0 4 0 0-1 3-1 1-1 9 4 1 0 3 1 2-3 2 2 3 2 1 0z","경기 화성시":"M990 1421l-10-12-11 0-9 9-9-3-4 5-8-2 0 8-9 2-7 5 0-1-7-9-6 0-7-13-12-4 0 17 6 9-12-3-5 4 2 8-4 4 1 11-9-2 0 7 7 6-3 3-5-6-1-11-7-1-2 3-1-4-4 0-2-5-12 0-6 5-7-7-7 1-15-6-8 0-6 4-7-16 7-2 3-6-7-1-5 6-6-2 0-15-10 0-14 4-2 4 3-4 12-4 11 2-3 8-9 4-11-8 17 18-6 11 1 14 10 23-8 30 3 1-4 6 9-7 8 2-8 13-6-5 7 18-10 8 7 1 20-6 11 9-9 1-4 6-11 2-5 4 5-4 10-1-3 5 8 19-9 2 6 0 2 5 59 57-12 17 7 8 31 0 5 4 2 12 29 1 14-5 26-49 11-2 6-4 8 7 11-2 3 5 7 2 6-1 1-7 13 1 3-5 22 3-5-7 5-2-5-8 8 1-4-4 3-4-3-15 4-1-5-4 4-1-3-1 2-9 31-11-9-29-15-4-9-7 3-5 1 4 4-4-2-2 6-4-2-6 16-8 16 5 14-3 1 14 5 2 0 15 3 5 16 4 6 15 16 0 5-4 0-13 4-4-1-4 13-1 10-10 0-10-7-9 4-8-5-13-12 4-15-4-24 3-15-13-2-10-1 0-4 3-6 6-1-1 1 0 0-2-1 0-1 0-1 0-1 0 0 1-2 0-1-1-1-1-3-2 2-10-1 0 0 1 0 2-1-1-3 5 1 1-4 4-2 3-5 1 0 5-1 1-1 0-6-2-1 1-1 0-1-1-6-3-1 3-10-5 1-1-2-1 0 1-1-1-1 2-3-1-2 3-7 1 0-1-1 0-1-5-1-1-2-1-1-1-1 0-2-1-1-1 0-1 0-1 0-1-6-11-2-3-1 0-1 0-6 0-2 0 0-1-1-1-2-2zM864 1636l-1 4-11 4-58-59 5-1 3-6 3 2 6-3-3-4 4-5 7 1 10-8 3-10 9-4 4-15 25 3 13-17 5-14-7 23 5 11-13 10 7 2 8-4 6 9 7 2-4 4-8 1-5 9-7-1-3-5-5 3-13 14-2 7 10 9-7 34 1 5z","경기 광주시":"M1160 1360l4 3 40-10 8 19 16-18-4-9 17-5 2 6 6-2 14 13 13-3 2 8-4 8 4 12-5 10 3 30-4 5 4 4 9-3 5 7 4-6 12-4 16 4 9-6-8-11 14-6-2-7 8-8-1-7 6 1 4-6 13 1 11-7 30-31 3-5-1-23-20-1-7-20-10-7 1-7 0-1-7-6-5-6-1-5-1-4-4-1-4-1-3-12 12-2 4-16-7-15 4-8-17-32-12-6-19 0-6 5-1 2-7 2 1 6-1 1-1 0-4 11-1 1-5 2-1 0-1 1 0-1-1 0-1 0-1 0-1-1-1-4 0-3-14 8-11 0 3 15-4 6-8 0 0 8-23-5-9 2-2-4-3 4-8 0-9-7-2 9 3 3 5 16 6 2 2 6 1 20-1 6-14 11-2 8-5 13 7 8-12 5-9 18-13 4-2 8z","경기 양주시":"M1056 1016l1-13 4-4 3-4-5-9 0-12-8-15 3-7-3-15 5 1 7-7 20 2 7 6 8-1 36-18 10-16 3-16 0-16-10-32-17-12-22 3-10-14-2-12-20-4-8-6-4-10 6-5-3-8-4-4-3-2 0-2-3 2-3 0-2-2-3 0 0-1-1 0 0-1 0-1-4 1-5-1-2-3-6 4-3 17-10 3 5 7-8 10 1 33-10 22 2 5-7 3-3-3-10 1-1 11-7 4 6 8 2 12-5 3-2 11 12 1 7 5 4-4 5 2-8 30 3 3-2 6 3 2-2 10-7 6 2 10-2 7 3 4-10 33-6 1 2 5 26-1 4-15 8-7 30 13z","경기 포천시":"M1167 945l1-1 1 0 9 7 3 2 1 0 7-3-1 0-1-1 2-2 0-1 2-5 1 0 5-5 11 2 4-3 5 0 2-4 2 6 8 6 0 1 0 1 4 1 1-2 3-2 3-3 19-9 1-6 1-1 0-1 2-1 0-2 1 1 1-2 0-1 1-3 1 0 7-19 0-11-4-11 6-18 1 0 0-1 1 0-3-10 1 0 9-19 3 6 13 3 1-2 2 0 2-3 1 0 3 0 1-5 0-1 0-13 1 0 0-1 4-35 9 1 2-1 5 5 2 0 3 0 0-1 7-5 1-2 2-1 5-7 2-2 1 0 2-2 0-1 1-1 1 0-4-7 0-16 0-1 4-12 3-5 2 1 6-6 6-1 1-3 1 0 2-4 1 0 3-5 0-2 3-9 0-2 1-3 4-5 1 0-2-8 1-3 2 0 3-1 12-16-1-46-4-12-8-6-13 13-7-1-1-10-20-5-11 11-21 6-2 11-16-8-6-20-19 3-4-10-4 1-1-13 9-16-2-6 11-17-7-1-4-6-14 3-8 17-14 6-4 10-8 0-2 10-26-24-3-13 3-14-7 2-1 1-4 5 0 1 0 4-1 0-1 5 1 1 0 2 1 1 1 12 1 2-3 8 0 3 0 1 1 1 0 1 0 8 0 2-2 6-1 0 3 2 3 1 2 2 1 2 1 11 1 12 0 1 3 4 2 1 0 1 1 2 0 1 0 1-2 9 1 3-2 4-1 1-4 0-2-1-2-1-3 0-1 0-1 0-2 3-2 1-6-1-2 0-2 2-2 3-2 0-1 0 0-8-3-7-1 0-2 1-1 2-2 5-3 1-5 4-1 0-5-1-3 2-1 5 3 10 0 1-1 1-1 2 0 1 3 0 1 0 3 1 1 0 2 1 1 0 3-2 1 0 3 4-1 2 0 1 2 11 1 1 5 6 1 11-1 0-3 12-5 1-10 9-3 2-2-4-4-6-10 0-1 2-7 3 1 12 1 13 5 6-3 9 11 4 10 23 19 5 4 14 4 2-6 20-15 2-5 7-9 2-2 5 10 32 0 16-3 16-10 16 17 7 2 6-2 3 11 0 5 9z","경기 여주시":"M1556 1545l15 4 19 15 13 1 7-5-1-9 1-2 0-1 1 0 1 0 2-2 1 0 4-16 1-1 1 0 3-5 1-4 3-4 5 2 7-13 0-1 1-6 2-3 0-1 0-1-1-1 2-3 5-3 0-1 1 0 0 1 3-4-1-22 8-18 3-15-9-24 13-4 2-6-7-24 3-3-4-12 1-21-4-1-2-1-1 0-3 0-3-1-11-6-3 4-3 0-2 1-3 1-6-1-2 0-5-6 0-2 0-1 2 0 1-5 0-1 0-6 9-7-1-5-2-2-1-1-2-3-8 4-3 3-5 4-1 0-2 1 1-8 1 0 1-6-4-2-1 0-3 1-4 1-12-4-5 8-4 3-4-2-5-6-7 0-1 0-1 2-2 1-2 0 0-1-1 0-14-10-5 0-1 1-3-2-2 2 1 1 0 1-3 4-1-1 0-1 0-1-2 0-3 3-1 0-4 2 0-1-2 0-3 0-7-4-3 2-1 1-1 2 0 1-1 0-3 1-2 0 0-1-1 0-1-1-1 0-2 0-4-14-2-3-3-4-4-3-4-1-1 0-6-3-3 3-1 1-1 0-1 0-1 3-1 1-6-2-1 0-1 1-3 2 0 1-1 0 0 1 0 1 0 1-7 5-3-2-1-1 0-1-2-1-4-1-2 0-1 0-13-6-11-3 0-1-1 0-1 0 0-1-7 6-3 1-2 1-2 1-5 8-1 0 0 1-1 7 10 7 7 20 20 1 1 23-3 5 6 5 17-9 15 19 10 5 10-1 5 9 6 2-2 4 2 7 15 6 0 10-14 27 7 22-1 7-9 6 5 40-12 17 9 9 20-2 5-6 10 11 5-6-3-11 18-3 14 17 2 10 12-2 2 3z","경기 연천군":"M1123 728l-1-12 7-3 1-2 10 0 4 6 2 4 3-2 10-9 5-1 3-12 1 0-1-11-5-6-1-1-2-11 0-1 1-2-3-4-1 0-3 2-1 0-2-1-1 0-3-1-1 0-3 0 0-1 1-2 1-1 0-1-3-10 1-5 3-2 5 1 1 0 5-4 3-1 2-5 1-2 2-1 1 0 3 7 0 8 1 0 2 0 2-3 2-2 2 0 6 1 2-1 2-3 1 0 1 0 3 0 2 1 2 1 4 0 1-1 2-4-1-3 2-9 0-1 0-1-1-2 0-1-2-1-3-4 0-1-1-12-1-11-1-2-2-2-3-1-3-2 1 0 2-6 0-2 0-8 0-1-1-1 0-1 0-3 3-8-1-2-1-12-1-1 0-2-1-1 1-5 1 0 0-4 0-1 4-5 1-1-4-5-4-6-1 0 3-5-1-10-10-7 0-1 2-4-2-1 0-1 1-3 0-6 2-3-4-1-1 0-2-1-3-2-3 0 0 1 0 1-1 1-8 3-1 1-2 2-2 0-3-1-1 0 0 1-2 0-5-4-1 0-1 0-3-8 1-2-3-11 0-2 0-1 1-2-1-5 1-1 1 0 0-1 0-1-1-1-3 0-1 0-2-1-1-2 1-1 1-1 1-1 0-1 0-1-3-1-2 0-2 0-16 3 1 6-9 8-9 5-10 0-4 9-7 5-6-1 2 4-8 5-7 15-11-7-2 4-6-2-2 5 4 11-8 6 1 6-7 0-1 10 3 7-3 11-13 9 15 15-1 10-5-3-2 5-14 1-10 7-9-10-10-1-13 9-5 13-16 8-5 8 6 6-4 2 1 6 8 8-9 16 0 8-5 1 2 21-11-1-11 13 1-4-2 0-5 19-7 6-17 0-3 9 3 2 2-4 6 0 5 12 0 3 0 1 1 1 1 0 1 1-1 1-1 0-1 0 0 1 1 1 3 2 1 0 5 5-1 2-1 0 1 3 3 1 6-2 2-4 3 0 1 0 0 4 2-13 1-4 0-2 0-1 2-3 3-3 3-1 1 1 18 16 2 1 8 3 6-2 2-4 0-2-1 0-1-19 2-2 1 0 10 4 0 3 1 0 10 3 1 1 4 1 3 1 4 1 12-7 6-7 3-4 5-4 2-5 1 0 1 1 2-1 1-1 8-1 0 1 0 1 1 1 1 1 1 1 2 3 0 1 1 0 1 0 6 7 1 0 7 1 0 8-2 2 0 1 0 2 0 2 0 1-2 2-1 1-3-1-2 2 1 1 0 1 0 1-1 2-5 0-2 0-2 0-2 12-1 0-1 0-7 4-2 9-2 1 2 3 5 1 4-1 0 1 0 1 1 0 0 1 3 0 2 2 3 0 3-2 0 2 3 2 4 4 3-2 1-1 1-4 1-2 2-2 2-1 2 0 3-9 0-2 4-6 3 0 1 0 1-1 5-12-1 0 0-2 0-1 1-1 1 0 2-5 3-2 2 1 11 4 3-1 13 5 1 0z","경기 가평군":"M1349 1052l7-4 14 1 8-9 14-6 3-5 10 11-5 6 5 10 11 3 3 12 10 7 0 42 21 9 12-6 8-9 26-1 5 4 2-22 6-8-8-10-1-5-9-6 0-1-5-5-1 0-4-6 2-5 3 0 1 0 1-1 1-2 0-1 2-4 1 0 1-1 1-1-1-14 0-2 1 0 0-8 0-3 0-3 2-4 2-9 0-2 2-10 1-1 1-5-1-7-1 0-2 0-4 1-1 3-3 3-4 2-2 0-1 0-7-6-6 2-8 8-5-8 3-10 2-3 13-8 2-1 3-3 1 0 7-7 1-8-1-1-12-18-1-1-1-1-5-8 13-17 1-1-2-7-6-4-2-2 0-6 1-5 5-7 3-3 3-1 0-1 7 0 1-1 0-1 6-7 1 0 6-5 1-2 8-11 7-2 1 0 8 1 1 0 2 1 1 0 1 0 1-1 1-3 2-4 0-4-1 0 5-13 1-3 2-4 0-3 0-1-4-13 0-1 1-2 3-2-4-13-4-2-1-1-3-4 0-7-4-2-2 0-2-1-6-4-1 0-4 1-1 0-7-3-6 1-4-1-6-2-1 0-3-8 1-2-1-11 0-1-3-13-2 0-1 0-5-1-2 0-15 1-4 3-6-6-19-2-1 0-1-2-2-2-10-12-1-3-3-13 0-2 2-7-6-4-12 16-3 1-2 0-1 3 2 8-1 0-4 5-1 3 0 2-3 9 0 2-3 5-1 0-2 4-1 0-1 3-6 1-6 6-2-1-3 5-4 12 0 1 0 16 4 7-1 0-1 1 0 1-2 2-1 0-2 2-5 7-2 1-1 2-7 5 0 1-3 0-2 0-5-5-2 1-9-1-4 35 0 1-1 0 0 13 0 1-1 5-3 0-1 0-2 3-2 0-1 2-13-3-3-6-9 19-1 0 3 10-1 0 0 1-1 0-6 18 4 11 0 11-7 19-1 0-1 3 0 1-1 2 6 6 17-1 13 7 4-1 15 16 7 24 10 5-1 18 3 11 11 3-4 4 8 13 3-2z","경기 양평군":"M1297 1180l1 0 1-1-1-6 7-2 1-2 6-5 19 0 12 6 17 32-4 8 7 15-4 16-12 2 3 12 4 1 4 1 1 4 1 5 5 6 7 6 1 0 5-8 2-1 2-1 3-1 7-6 0 1 1 0 1 0 0 1 11 3 13 6 1 0 2 0 4 1 2 1 0 1 1 1 3 2 7-5 0-1 0-1 0-1 1 0 0-1 3-2 1-1 1 0 6 2 1-1 1-3 1 0 1 0 1-1 3-3 6 3 1 0 4 1 4 3 3 4 2 3 4 14 2 0 1 0 1 1 1 0 0 1 2 0 3-1 1 0 0-1 1-2 1-1 3-2 7 4 3 0 2 0 0 1 4-2 1 0 3-3 2 0 0 1 0 1 1 1 3-4 0-1-1-1 2-2 3 2 1-1 5 0 14 10 1 0 0 1 2 0 2-1 1-2 1 0 7 0 5 6 4 2 4-3 5-8 12 4 4-1 3-1 1 0 4 2-1 6-1 0-1 8 2-1 1 0 5-4 3-3 8-4 2 3 1 1 2 2 1 5-9 7 0 6 0 1-1 5-2 0 0 1 0 2 5 6 2 0 6 1 3-1 2-1 3 0 3-4 11 6 3 1 3 0 1 0 2 1 4 1 1-2 1-1 2 0 2 0 10-1-1-2-1-4-1-2 0-2 3-5 1-1 2 0 1-1 0-1-1-1-1-2 5-11 0-2 1-2 0-1 4-16 5-3 1 0 1-1 1-1-1-5-1-3-1-2-1-7 0-8-2-3 0-7 2-2 1-1 0-1-2-4-1 0-2-1-2-1-8-8 0-1 0-2 0-1-1-3-1 1-4-4-1 0-6-1-2 1-1-1-2 0 0-2 0-2 0-6 8-2 2 0 3-2 2-2 0-1 1-2 1 0 1-1 1 1 3-4 1-2 1-1 1-1 1 0 2-3 2-6 1 0 1 0 4-1 2-1 3-7 3 0 4 0 2 0 9-1 1 0 2 1 4-1 1 0 0-1 1-3 1 0 1-1-1-4 1 0 1-1 0-1 0-2-3-2-1-1-10-6-2 0-11-3-6-10-1 0-1-4 0-1-9-6-1 2-1 1-1 2-3 2-1 0-8-3-4-1-7-6-1 1-7-4-2 1-1 0-2 2-1 0-7 0-9-3-6 2-6 3-1 0-6-4-1 0-1-2 1-2 0-3-6-5-5-5-5-2-6-6-5-5-1-4-2 0-6 2-6-8 0-3-3 0-1 1-1 0-1-1-8-8-2-2-1 0-1 1-7-5-4 0-1-2-6-2 0 1-1 1-1 2-4 2-6 2-1 0-1 0-1 3 0 2 0 2 0 1-2 2-11 0-1 0-1 0-5 5 1 5 8 10-6 8-2 22-5-4-26 1-8 9-12 6-21-9 0-42-10-7-3-12-11-3-5-10 5-6-10-11-3 5-14 6-8 9-14-1-7 4-17 23-11 44-22 42z","강원 춘천시":"M1501 971l11-4 16 12 1 16 9 1 3 3-1 24 3 1 9-5 2-14 8-3 5 3 1 15 5 0 3-20 20 5 5-7-4-9 7-5 11-1 8-11 26-14 4 2 5 8 22-10 10 7 16-13 15 7 10-8-4-7 12-7 1-6-10-21-15-8 2-22-11-13 1-8 5-5 22 10 17-1 7-12-2-7 12-7 14 8-2 6 10 5 12 18 3-10 8-5-2-12 11-21 12-8-1-17 12-13-2-11 7-8 2-10-6-11-8-5 6-9-3-18 2-5 25-8 12-18-4-5-10 1-15 17-8-8 2-16-25-13-7 8-1 13-9 4-24-16-2-21-19 4-19-5-5 16 8 17-23 11-3 7-11-3-20 10-7-20-5 0-3-14-18-11-12 3-6 11-9 1-3-8-8-6-10 4-14-1-13 11-5-9 3-22-5-2-4 5-13 1-15-10 1-11-8-8-21-5-5 2-1 11 13 16-5 5 4 11-9 8-3 10-15 2-4 19 3 13 0 1 1 11-1 2 3 8 1 0 6 2 4 1 6-1 7 3 1 0 4-1 1 0 6 4 2 1 2 0 4 2 0 7 3 4 1 1 4 2 4 13-3 2-1 2 0 1 4 13 0 1 0 3-2 4-1 3-5 13 1 0 0 4-2 4-1 3-1 1-1 0-1 0-2-1-1 0-8-1-1 0-7 2-8 11-1 2-6 5-1 0-6 7 0 1-1 1-7 0 0 1-3 1-3 3-5 7-1 5 0 6 2 2 6 4 2 7-1 1-13 17 5 8 1 1 1 1 12 18 1 1-1 8-7 7-1 0-3 3-2 1-13 8-2 3-3 10 5 8 8-8 6-2 7 6 1 0 2 0 4-2 3-3 1-3 4-1 2 0z","강원 원주시":"M1650 1486l0 1 4 23 6 21 24 24 1 0 3 1 1-1 9 0 2-2 6 0 2 0 1 0 5-4 1-1 4 0 2 0 13-2 1 0 1-4 0-1 1-1 1 0 1 0 0 1 0 1 0 1 1 0 0 1 4 0 1 0 0-1-1-1 0-1 0-1 1-1 7-3 2 0 6 2 4 1 4 3 2 1 1 1 2 3 1 3 2-1 2-5 0-2 2-4 1-1 0-2 1-2 3-1 2-1 2 1 3 2 2 1 1 0 1 0 1-1 8-23-3-18-9-18 14-16 5 0 6-7 15-8 12-2 26 12 4 20 6 2 6 8-8 14 4 11 6 2 16-5 11 1 28-13 13-29 12 5 11 14 9 3 7-6 0-14 22-16 6 0 4-14-1-13 4-4-2-8-6 0-8-9-15 5 0 12-29 9-14-4-8 3-5-12 0-15-21-3-13-7-12 1-10-11-5-13 5-12-2-7 7-12 22-4 3-7-4-18 6-8 15-6-8-8-3-13-17-9-3-9-14 2-12-6-9 3-11-11-21-1-9 7-13-3-13-33 5-14-8-6-16 21-3 13-8 1 1 3-7 3-3-4-6 3-11 31 0 11 6 7-3 19-13 3-3-5 3-8-9-25-5 0-11-12-16 7 1 2 1 3 1 5-1 1-1 1-1 0-5 3-4 16 0 1-1 2 0 2-5 11 1 2 1 1 0 1-1 1-2 0-1 1-3 5 0 2 1 2 1 4 1 2-10 1-2 0-2 0-1 1-1 2-1 21 4 12-3 3 7 24-2 6-13 4 9 24-3 15-8 18 1 22z","강원 강릉시":"M2564 859l-38-43 2-11 2 9-4-20-16-12-6 5-16-1-6 4-18-2-17 12-11-3-4 4-9 1-27 12-4-5-13 0-4-4-15 13-3 10-16 1-10 9-6 24 1 17 1 1 3 2 7 6 1 1 2 2-1 6 2 23-1 1-1 5 3 5 1 0 5 3 1-1 1-1 2-3 0 1 1 1 8-1 0-1 1-2 2 0 1 0 1-3 3-6 1 0 2 0 6 6 1 0 14 6 1 0 3 3 7-6 2 0 12 2 2 0 9 6 0 1 3 1 8 10 0 1 9 7 1 0 6 4 1 11-1 0 3 10 1 0-1 1 0 1 6 14 0 2 0 1 7 20 0 1 1 7-3 2-1 0-4 1-2 0 0 1-3 2-1 1-1 1-1 1-1 4 0 1 0 1-3 0-1 1-3 2-1 1-1 1 0 7 0 1-3 8 6 13-1 15-9-2-4 4-1 1-1 4-1 9-1 1-1 0 0 1-1 2-2 0-1 0-3-1-1-1-3-3 0 1-3 1-9-2 0 4-2 11 0 2 0 2-1 2-1 3 12 29 21 12 14-19 20 6 14-2 9 5 6 11 0 10 11 8 2 7 16-10 12-3 8-25 3-13-3-7 4-14 8-15 9-3 10 6 7 20 0 14 6 0 19 15 15-3 5-8 9 15 1 0 1 0 3 0 1 1 4-1 1 0 1-1 2-2 1-2 1-1 1-1 1 0 0-1 2-1 1 0 4 1 1 0 11 4 1-1 1 0 3-5 0-1 1-1 2 0 0-1 1 0 5-1 1-1 1-1 6 4 1-1 0-3 1-1 0-1 0-4 0-1 2-19 1-2 4-8 2-2 0-2 0-1-4-4 1-1 0-1 8-2 3-1 1-1 1-2 2-2-16-16-1-5 8 3-9-4-6-12 3-11 7-9-1-16-32-30-16-21-6-14-30-27 0-6 4 2-2-2-2 0-2 1-2-2-52-53-6-7 1-3 3 3z","강원 동해시":"M2641 1166l0 1-3 3-2 11-1 1-1 1-1 3-1 0 0 1-1 0 5 8 7 2-1 1-3 7 1 2 1 1 4-1 7 0 2 3 0 7-1-1-1 0-1 1 2 7-1 2-1 4-3 1-6 4 0 2-2 1-3 2-3 2 0 1-2 5-3 5 0 1 10 8 1 0 1 3 2 2 1 0 2-1 3 0 14 4 4 3 1-1 1-3 0-1 1-2 0-1 11-6 1-1 2-2 1-2 7-4 0-2 2-1 6-3 1 0 1-1 10-3 10 3 3 1 9-5 8-2 1 1 0 2 7 4 4-1 1-1 1-2 2-1 2 1 0 1 1 0 0 1 5 1 1 1 0 1 2 1 3 1 1-3 1-3 0-2 0-1 1-1 0-2 1 0 1-1 8 0 0-1 0-1 1-1 5-7-1-6-13-11 3-4-15 9-2-3 10-5-4-5 3-3 11 6-11-7-10-14 3-6-9-11-2-13 3-3 3 13-2-11 3-8-8-24-30-23-2 2-1 2-1 1-3 1-8 2 0 1-1 1 4 4 0 1 0 2-2 2-4 8-1 2-2 19 0 1 0 4 0 1-1 1 0 3-1 1-6-4-1 1-1 1-5 1-1 0 0 1-2 0-1 1 0 1-3 5-1 0-1 1-11-4-1 0-4-1-1 0-2 1 0 1-1 0-1 1-1 1-1 2-2 2-1 1-1 0-4 1-1-1-3 0-1 0z","강원 태백시":"M2740 1600l-6-14 6-24-5-6-1-14-13-2 0-10-36-5-13-12-2-12-8-9 1-10 8-3-4-6 2-6-12-2-2-6 9-4 0-6 7-4-4-9 8-11-9-13 12-16-16-15 0-6 11-11-3-10-11 10-21 3-15 25-6 2 3 16-4 1-1 10-3 5-10 1 9 28-5 4-4-2-5 3-1 14-7 9 6 5-3 35 5 15-5 13-9 2-9 4 0 18-17 15 15 8 1 10-3 8-7 6 0 6 10 10 18-6 9-23 19-3 11 16 24-6 25 7 14 1 18 11 6-9 3-14z","강원 속초시":"M2342 492l0-7-10-6-4-10-9 9-29 5-13 9-16 5-14 15-5 0-1-5-8-6-10 1-10-6-3 11-10 4-4 12 14 14-1 8 5 5 18 13-1 18 21-17 32 0 4-13 20 1 8-6 1-7 30 0-2-13 4 0 3-7-13-16 1-5-5 1 0 9-9-1 1-6 7-4 2-8 5 0z","강원 삼척시":"M2629 1253l-17-4-2 3-10 2-9 10-6-1-4 7-2 20-20 10-2 9-9 10-9 37 0 4 17 1 2 10 6 5-14 17-1 7 11 10 2 9 11 5-7 11 15 16 0 13 8 19 7-9 1-14 5-3 4 2 5-4-9-28 10-1 3-5 1-10 4-1-3-16 6-2 15-25 21-3 11-10 3 10-11 11 0 6 16 15-12 16 9 13-8 11 4 9-7 4 0 6-9 4 2 6 12 2-2 6 4 6-8 3-1 10 8 9 2 12 13 12 36 5 0 10 13 2 1 14 5 6-6 24 6 14 10 7 12 2 4 7 10 2 3 5 18 8 16 27 32-3 10 6-8-18 4-7-6-10 19-22 14-6 4-14 19 2 5-13 14-6 5-9 7 1 5-6 19 1-9-18 5-3-12-8 3-2-3-19 3-16-5-14 13-10-6-3-1-9-5-1-1-6-11-8 2-17-7-2-2-8-6 4-9-7 2-9-4-9-7 1-15-12-3-21-13-20 2-13 4-4-27-15-18-16-11-27 7 6-8-24-23-20-5 7-1 1 0 1 0 1-8 0-1 1-1 0 0 2-1 1 0 1 0 2-1 3-1 3-3-1-2-1 0-1-1-1-5-1 0-1-1 0 0-1-2-1-2 1-1 2-1 1-4 1-7-4 0-2-1-1-8 2-9 5-3-1-10-3-10 3-1 1-1 0-6 3-2 1 0 2-7 4-1 2-2 2-1 1-11 6 0 1-1 2 0 1-1 3-1 1-4-3-14-4-3 0-2 1-1 0-2-2-1-3-1 0-10-8 0-1z","강원 홍천군":"M1500 1072l5-5 1 0 1 0 11 0 2-2 0-1 0-2 0-2 1-3 1 0 1 0 6-2 4-2 1-2 1-1 0-1 6 2 1 2 4 0 7 5 1-1 1 0 2 2 8 8 1 1 1 0 1-1 3 0 0 3 6 8 6-2 2 0 1 4 5 5 6 6 5 2 5 5 6 5 0 3-1 2 1 2 1 0 6 4 1 0 6-3 6-2 9 3 7 0 1 0 2-2 1 0 2-1 7 4 1-1 7 6 4 1 8 3 1 0 3-2 1-2 1-1 1-2 9 6 0 1 1 4 1 0 6 10 11 3 2 0 10 6 1 1 3 2 10-6 11 1-1-5 17-23 0-13 27-6 5-6 15-1 6-15 7-1 3-11 17 10 16 2 1 10 5 3 9-9 27-13 12-14 11-4 9 3 8-5-7-4 11-20 15-1 7 8 5 13 9-6 2 6 16 9 1 6 10-8 7 3 22 24 15-2 8-6 4 0 1 0 2-5 2-2 0-1-1-3 0-2 0-1 1-10 2-3 1-3 0-1 1-8 0-1 3-2 8-8 1 0 0-1 4-5 2-1 8-13 9 13 4-2 1-1 3-1 4-2 6 0 1 0 3-1 4-1 1-1 15 7 7 0 1 0 7 1 1 0 3 1 3 1 1 1 4-3 1 1 4 2 9-3 7-1 0-2 1-2 1-1 1 0 3-3 1-1 1-8 1-1-1-7 2-4 3-5 1-1 2-2 4-1 5 2 4-4 1-1 3-1 1 0 4 1 1-1 2 0 1 0 2 1 1 0 10 1 9 0 1 0 2 0 1 1 2 1 1 0 1-1 3-3-3-7 0-1 0-1 0-1 0-20 3-3 4-5 4-10 4-10 3-10 1-1 7-6 5 0 5 1 11-13-1-17 6-24-12-3-6-11-6 0-14-15-24 11-5-7-7 2-13-8-4 8-22 12-7 9-7-3-8-16-7-2-2 13-8 11-14 2-4 7-10 5 0 13-15 8-9-2-6-6-7 3-10-13-3-16-10-9-3 4-8 0-12 7-5 18-11 8-7 10-8 1-10 9-22-18-4-5 1-8-10-8 0-20 5-14-9-3-2-7-13 2-30-7-13 2-37-25-13-21-17 6-11-3-2 10-7 8 2 11-12 13 1 17-12 8-11 21 2 12-8 5-3 10-12-18-10-5 2-6-14-8-12 7 2 7-7 12-17 1-22-10-5 5-1 8 11 13-2 22 15 8 10 21-1 6-12 7 4 7-10 8-15-7-16 13-10-7-22 10-5-8-4-2-26 14-8 11-11 1-7 5 4 9-5 7-20-5-3 20-5 0-1-15-5-3-8 3-2 14-9 5-3-1 1-24-3-3-9-1-1-16-16-12-11 4 1 7-1 5-1 1-2 10 0 2-2 9-2 4 0 3 0 3 0 8-1 0 0 2 1 14-1 1-1 1-1 0-2 4 0 1-1 2-1 1-1 0-3 0-2 5 4 6 1 0 5 5 0 1z","강원 횡성군":"M1695 1261l16-7 11 12 5 0 9 25-3 8 3 5 13-3 3-19-6-7 0-11 11-31 6-3 3 4 7-3-1-3 8-1 3-13 16-21 8 6-5 14 13 33 13 3 9-7 21 1 11 11 9-3 12 6 14-2 3 9 17 9 3 13 8 8-15 6-6 8 4 18-3 7-22 4-7 12 2 7-5 12 5 13 10 11 12-1 13 7 21 3 7-5-2-12 4-8 9-5 29 7 5-5-4-11 14-3-6-34 1-12 4-6 7 3 12-5 10 1 13 6 6-8 8 3 4-12 5-3-6-16-1-1-2-3 0-1 1-1 1 0 0-1 0-9-4-1-2 0-2-6-1-11 1-2 0-1 0-6-1 0 0-5 0-1-1-7 9-3 3-1 3-1 4-6 0-1 2-2 3-4 1-1 1-3 1-1 2 0 3-2 3-2 2 0 0-3 1-1 5-1 0-1-1-5 2-4 1-1 2-9-1 0 0-1-1-1 1-3 1 0 0-1-2-2-4-4-1 0 3-11-1-2-7-20-3-1 1-5 0-2-2-1-1 0-2-10 4-4 1-1 0-2-1-1-3-10 0-1 1 0 1-3-1-2-6-1-5-3-1 0-3-1-3-1-4-1-15 2-22-24-7-3-10 8-1-6-16-9-2-6-9 6-5-13-7-8-15 1-11 20 7 4-8 5-9-3-11 4-12 14-27 13-9 9-5-3-1-10-16-2-17-10-3 11-7 1-6 15-15 1-5 6-27 6 0 13-17 23 1 5-11-1-10 6 0 2 0 1-1 1-1 0 1 4-1 1-1 0-1 3 0 1-1 0-4 1-2-1-1 0-9 1-2 0-4 0-3 0-3 7-2 1-4 1-1 0-1 0-2 6-2 3-1 0-1 1-1 1-1 2-3 4-1-1-1 1-1 0-1 2 0 1-2 2-3 2-2 0-8 2 0 6 0 2 0 2 2 0 1 1 2-1 6 1 1 0 4 4 1-1 1 3 0 1 0 2 0 1 8 8 2 1 2 1 1 0 2 4 0 1-1 1-2 2 0 7 2 3 0 8 1 7z","강원 영월군":"M2024 1451l5 3 12 18 12 1 6-3 14 22 12-3 4-4 16-2 6-6 13 9-5 17-10 0-2 10-12 4 2 11-7 2-7-3-14 13 11 16 17 10 6-4 3-7 12-3 2-5 3 3 5-8 12 1 6 7 4-6 10 4 6-6 13 11 3 7-6 11 18 9 5 18 8-9 8 4 5-5 22 2 15-16 11 12 3 10 14 4 5 10 13 3 6-3 11 9 14 3 7-5 0 4 4 2 13-10 5 12 19 10 5 4 14 2 11 6 9 12 7 2 8-5 13 4 15 12 7-10-8-18 4-13 7 5 4-11 6-5-4-8 6-4 4 4 11 1 1 8 6 3 17-2 2 11 12 15 21 8 5-9 14 8 2-13 10-10-18 6-10-10 0-6 7-6 3-8-1-10-15-8 17-15 0-18 9-4-6-5-7-17-34 2-7-9-11 0-4-9-15-11-23-7-11-9-6 1-12 13-27 8-4 5-27-2-15 5-5-6-2-9-12-10 3-6-2-6-12 1-4 5-11-8-6 1-2-25-9-13 3-13 6 3 1-1-4-12-1 0-2 1-2 1-5-6-1-2-5-2-7 2-5 3-7-8-1 0 0 1-1 1-1 0-13 1-5 0-1-1 0 1-1 0-4-14-1 0-1 1-1 0-18-5-6-1 0-6 0-1 1-1 1-1 0-2-13-19-1 0-1 1-22-6-1 0-5 13-2 3-3 6 3 15-2 1 0 1 2 8 0 2-1 0-11-1-1 0 0 1-1 0-1 1-5 3-1 0 0 1-9-3-1-3-2-2-2-1-1-1-2-5-1 0-6-5-4-1-14-12-1-1-3 1-1 1-2-14 0-7 0-1-1-5-4-5 1-2 1-4 1-2 0-2 1-5 2-1 0-2 1-3 1-1 1-1-7-3-1 1-3-4-4-2 0-1-1-1-6-3-2 0-3-6 0-1 0-3 0-1 0-1 1 0-1-1-2 0-7-5-1 0-2 0-11-1-5 3-4 12-8-3-6 8-13-6-10-1-12 5-7-3-4 6-1 12 6 34-14 3 4 11-5 5-29-7-9 5-4 8 2 12-7 5 0 15 5 12 8-3 14 4 29-9 0-12 15-5 8 9 6 0 2 8-4 4 1 13z","강원 평창군":"M2326 879l-11 13-5-1-5 0-7 6-1 1-3 10-4 10-4 10-4 5-3 3 0 20 0 1 0 1 0 1 3 7-3 3-1 1-1 0-2-1-1-1-2 0-1 0-9 0-10-1-1 0-2-1-1 0-2 0-1 1-4-1-1 0-3 1-1 1-4 4-5-2-4 1-2 2-1 1-3 5-2 4 1 7-1 1-1 8-1 1-3 3-1 0-1 1-1 2 0 2-7 1-9 3-4-2-1-1-4 3-1-1-3-1-3-1-1 0-7-1-1 0-7 0-15-7-1 1-4 1-3 1-1 0-6 0-4 2-3 1-1 1-4 2-9-13-8 13-2 1-4 5 0 1-1 0-8 8-3 2 0 1-1 8 0 1-1 3-2 3-1 10 0 1 0 2 1 3 0 1-2 2-2 5-1 0-4 0-8 6 4 1 3 1 3 1 1 0 5 3 6 1 1 2-1 3-1 0 0 1 3 10 1 1 0 2-1 1-4 4 2 10 1 0 2 1 0 2-1 5 3 1 7 20 1 2-3 11 1 0 4 4 2 2 0 1-1 0-1 3 1 1 0 1 1 0-2 9-1 1-2 4 1 5 0 1-5 1-1 1 0 3-2 0-3 2-3 2-2 0-1 1-1 3-1 1-3 4-2 2 0 1-4 6-3 1-3 1-9 3 1 7 0 1 0 5 1 0 0 6 0 1-1 2 1 11 2 6 2 0 4 1 0 9 0 1-1 0-1 1 0 1 2 3 1 1 6 16 11 1 2 0 1 0 7 5 2 0 1 1-1 0 0 1 0 1 0 3 0 1 3 6 2 0 6 3 1 1 0 1 4 2 3 4 1-1 7 3-1 1-1 1-1 3 0 2-2 1-1 5 0 2-1 2-1 4-1 2 4 5 1 5 0 1 0 7 2 14 1-1 3-1 1 1 14 12 4 1 6 5 1 0 2 5 1 1 2 1 2 2 1 3 9 3 0-1 1 0 5-3 1-1 1 0 0-1 1 0 11 1 1 0 0-2-2-8 0-1 2-1-3-15 3-6 2-3 5-13 1 0 22 6 1-1 1 0 13 19 0 2-1 1-1 1 0 1 0 6 6 1 18 5 1 0 1-1 1 0 4 14 1 0 0-1 1 1 5 0 13-1 1 0 1-1 0-1 1 0 7 8 5-3 7-2 5 2 1 2 5 6 2-1 2-1 1 0 4 12-1 1 5 1 0-4 1-3 8-5 2-1-13-20 4-6-7-14-6-15 1-1-2-2-3-9-13-10 2-3 1 0 1-1 0-2 1-1-11-31-1-5-20-4-5-10 0-1-1-3 5-5 0-4 3-5 1-1-4-22 0-1 1 0 8-7 0-1 14 4 3 0 6 4 1-1 1 0 4-2 3-2 0-1-2-4 0-1 0-6-2-6 0-1-2-9 1-1 2-2 0-1 1-3 2-3 1-2 7 12 5-1 1 0 1 1 2 0-2-2-6-3 1-1 0-1 1-3 0-11 0-3 1-2 1-6 1-9 2-5 0-2 3-1 1-2 0-5-1-3 1-1 0-7 0-1 4-6 2-2 3-4 4-3 9-4 0 1 2 0 1 1 5 1 0 8 2 11 2 2 1 4 0 3 0 1 0 1 1 2 7 0 1-7 0-2 3-4 1 0 16-4 4 1 1 0-1-2 0-1-1 0-2 0 0-1-1-2 0-4 0-1 0-1 5-1 0-1 2 1 2 0 1-3 1-2 0-2 0-2 2-11 0-4 9 2 3-1 0-1 3 3 1 1 3 1 1 0 2 0 1-2 0-1 1 0 1-1 1-9 1-4 1-1 4-4 9 2 1-15-6-13 3-8 0-1 0-7 1-1 1-1 3-2 1-1 3 0 0-1 0-1 1-4 1-1 1-1 1-1 3-2 0-1 2 0 4-1 1 0 3-2-1-7 0-1-7-20 0-1 0-2-6-14 0-1 1-1-1 0-3-10 1 0-1-11-6-4-1 0-9-7 0-1-8-10-3-1 0-1-9-6-2 0-12-2-2 0-7 6-3-3-1 0-14-6-1 0-6-6-2 0-1 0-3 6-1 3-1 0-2 0-1 2 0 1-8 1-1-1 0-1-2 3-1 1-1 1-5-3-1 0-3-5 1-5 1-1-2-23 1-6-2-2-1-1-7-6-3-2z","강원 정선군":"M2404 1130l-2 0-2-1 0 1-5 1 0 1 0 1 0 4 1 2 0 1 2 0 1 0 0 1 1 2-1 0-4-1-16 4-1 0-3 4 0 2-1 7-7 0-1-2 0-1 0-1 0-3-1-4-2-2-2-11 0-8-5-1-1-1-2 0 0-1-9 4-4 3-3 4-2 2-4 6 0 1 0 7-1 1 1 3 0 5-1 2-3 1 0 2-2 5-1 9-1 6-1 2 0 3 0 11-1 3 0 1-1 1 6 3 2 2-2 0-1-1-1 0-5 1-7-12-1 2-2 3-1 3 0 1-2 2-1 1 2 9 0 1 2 6 0 6 0 1 2 4 0 1-3 2-4 2-1 0-1 1-6-4-3 0-14-4 0 1-8 7-1 0 0 1 4 22-1 1-3 5 0 4-5 5 1 3 0 1 5 10 20 4 1 5 11 31-1 1 0 2-1 1-1 0-2 3 13 10 3 9 2 2-1 1 6 15 7 14-4 6 13 20-2 1-8 5-1 3 0 4-5-1-6-3-3 13 9 13 2 25 6-1 11 8 4-5 12-1 2 6-3 6 12 10 2 9 5 6 15-5 27 2 4-5 27-8 12-13 6-1 11 9 23 7 15 11 4 9 11 0 7 9 34-2 7 17 6 5 9-2 5-13-5-15 3-35-6-5-8-19 0-13-15-16 7-11-11-5-2-9-11-10 1-7 14-17-6-5-2-10-17-1 0-4 9-37 9-10 2-9 20-10 2-20 4-7 6 1 9-10 10-2 2-3 17 4 3-5 2-5 0-1 3-2 3-2 2-1 0-2 6-4 3-1 1-4 1-2-2-7 1-1 1 0 1 1 0-7-2-3-7 0-4 1-1-1-1-2 3-7 1-1-7-2-5-8 1 0 0-1 1 0 1-3 1-1 1-1 2-11 3-3 0-1-9-15-5 8-15 3-19-15-6 0 0-14-7-20-10-6-9 3-8 15-4 14 3 7-3 13-8 25-12 3-16 10-2-7-11-8 0-10-6-11-9-5-14 2-20-6-14 19-21-12-12-29z","강원 철원군":"M1396 585l9-9 10 7 3-6 21-2 10-8 6-15-10-11 11-15 3-25 13-2 15-16-3-5 3-9 13-2 16-23 15-7-3-15 5-5 6-2 16 21 16 4 20-4 9 12 18 4 6-2 0-9 13-17 18-7 25-5 16 11 8-11 41 5 21-26-11-8-14 5-6-2-9 6-14 4-20-19-12-26-10 14-7-3-8 4-5-9-24 14-1-5-11-2-6 10-7 2-11 1-5-4-5 3-19-1-1 2-14-3-1-8-4-3-11 3-15-2-22 9-29 23-14 4-7-7-5 0-6-9-7-1-6-10-6 0 2 9-6 1-15-10-37-10-16 13-14-5-13 11-18 1-5 4-1-5-11-8-25-1-9-6-19 7-6 7-45 15-13-12-6 2-4 15-13 3-13 15 2 0 2 0 3 1 0 1 0 1-1 1-1 1-1 1 1 2 2 1 1 0 3 0 1 1 0 1 0 1-1 0-1 1 1 5-1 2 0 1 0 2 3 11-1 2 3 8 1 0 1 0 5 4 2 0 0-1 1 0 3 1 2 0 2-2 1-1 8-3 1-1 0-1 0-1 3 0 3 2 2 1 1 0 4 1-2 3 0 6-1 3 0 1 2 1-2 4 0 1 10 7 1 10-3 5 1 0 4 6 4 5 7-2-3 14 3 13 26 24 2-10 8 0 4-10 14-6 8-17 14-3 4 6 7 1-11 17 2 6-9 16 1 13 4-1 4 10 19-3 6 20 16 8 2-11 21-6 11-11 20 5 1 10 7 1z","강원 화천군":"M1409 649l6 4-2 7 0 2 3 13 1 3 10 12 2 2 1 2 1 0 19 2 6 6 4-3 15-1 2 0 5 1 1 0 2 0 4-19 15-2 3-10 9-8-4-11 5-5-13-16 1-11 5-2 21 5 8 8-1 11 15 10 13-1 4-5 5 2-3 22 5 9 13-11 14 1 10-4 8 6 3 8 9-1 6-11 12-3 18 11 3 14 5 0 7 20 20-10 11 3 3-7 23-11-8-17 5-16 19 5 19-4 9-8-7-11 3-10-6-11-10-3-3-16 2-5-9-4 0-40 4-10-5-22 3-7-9-7-7 2-6-6 1-21 5-5-4-23 8-19-1-6-41-5-8 11-16-11-25 5-18 7-13 17 0 9-6 2-18-4-9-12-20 4-16-4-16-21-6 2-5 5 3 15-15 7-16 23-13 2-3 9 3 5-15 16-13 2-3 25-11 15 10 11-6 15-10 8-21 2-3 6-10-7-9 9 8 6 4 12 1 46z","강원 양구군":"M1880 685l12-5 13 5-3-16 3-16 7 0 9 13 11 6 7-1 9-8 3-11-4-23-10-7-10-18 2-5 9-2 3-6-6-15 2-6-6-1-4-7-1-14 8-11 1-12 5-3 1-7-5-7 18-22-4-11 6-16 28-18 1-10 10-12-3-8 2-27-13-13-11 5-11-4-12 0-17 13-3-3-10 6-21 5-4 0-1-5-10 1 0-4-10 1-3 26-10 12-9-3-4 6-8-14-22-17-42-9-7 4-21 26 1 6-8 19 4 23-5 5-1 21 6 6 7-2 9 7-3 7 5 22-4 10 0 40 9 4-2 5 3 16 10 3 6 11-3 10 7 11-9 8 2 21 24 16 9-4 1-13 7-8 25 13-2 16 8 8 15-17 10-1z","강원 인제군":"M1852 759l11 3 17-6 13 21 37 25 13-2 30 7 13-2 2 7 9 3-5 14 0 20 10 8-1 8 4 5 22 18 10-9 8-1 7-10 11-8 5-18 12-7 8 0 3-4 10 9 3 16 10 13 7-3 6 6 9 2 15-8 0-13 10-5 4-7 14-2 8-11 2-13 7 2 8 16 7 3 7-9 22-12 4-8-6-7 3-22-11-14 2-12 6-5 0-8 18-3 1-18 4-13 9-10 0-8-4 1-4-5-2-21-12-16-7 6-11-1-7-7-11-2-13 9-12-23-5-24 5-3 1-12 13 3 25-13 5 2 1-18-18-13-5-5 1-8-14-14 4-12 10-4 3-11-4-10 1-25-11-14-6-2-17 16-7-8-7 2-9 9-7-30-18 3-14-3 1-29-10-26 3-10-20-9-13 3-6-15 7-14-2-10-17 5-8-5-4 4-4-7 4-8-6-3-7 7-5 13-4-5-12 2-6 12-8-3-14 21-10 0-7 10-10 1-7-5-22 19 3 3 17-13 12 0 11 4 11-5 13 13-2 27 3 8-10 12-1 10-28 18-6 16 4 11-18 22 5 7-1 7-5 3-1 12-8 11 1 14 4 7 6 1-2 6 6 15-3 6-9 2-2 5 10 18 10 7 4 23-3 11-9 8-7 1-11-6-9-13-7 0-3 16 3 16-13-5-12 5-12 18-25 8-2 5 3 18-6 9 8 5z","강원 고성군":"M2328 469l-20-27-3-16 3 3-5-4-6-16 4-13-18-17 0-11-13-15 0-9-5-8 5-5-2-4-27-29-16-30-2-13 6-4-2 6 6-7-14-21-8-5-1-11-7-4-4-9 1-4-4-2-2-7 4-10-10-8-5-14 4-2 1-9-5 1-3-10-24-26-12-23-12 4-4 8-22 8 4 9-3 48 2 15 0 10-7 9-3 12 5 12-7 7-12 36-31 21 0 9-10 5-5 11 6 3-4 8 4 7 4-4 8 5 17-5 2 10-7 14 6 15 13-3 20 9-3 10 10 26-1 29 14 3 18-3 7 30 9-9 7-2 7 8 17-16 6 2 11 14-1 25 4 10 10 6 10-1 8 6 1 5 5 0 14-15 16-5 13-9 29-5z","강원 양양군":"M2510 782l-18-18-2-7 3-2-10-6-11-15 2-6-5-4 4-4-8-3-19-24 4-15-9-2-39-43-1-14-9-10 3 1-26-27-19-27-3-17-30 0-1 7-8 6-20-1-4 13-32 0-21 17-5-2-25 13-13-3-1 12-5 3 5 24 12 23 13-9 11 2 7 7 11 1 7-6 12 16 2 21 4 5 4-1 0 8-9 10-4 13-1 18-18 3 0 8-6 5-2 12 11 14-3 22 6 7 13 8 7-2 5 7 24-11 14 15 6 0 6 11 12 3 10-9 16-1 3-10 15-13 4 4 13 0 4 5 27-12 9-1 4-4 11 3 17-12 18 2 6-4 16 1z","충북 충주시":"M1610 1560l1 0 3 2 8 3 1 1 0 2 3 6 1 0 1 1 3 2 1 8-3 5-1 0-1 0-1 0-2 4-2 0-1 1-1 0-4 1-6 17-1 2-2 4-3 0-1 0-2 2-1 2 0 1 1 1 5 21 1 0-3 4-1 2-1 1-1 0-5 3-3 3-2 6-1 1-5 3 0 8-1 0 0 1-1 0-1 2-3 3 0 1 2 7 1 2 2 3 1 0 1 0 0 1-1 0-1 0-2-1-3 2-3 5 0 4 0 6 1 0-1 1-1 1-1 1 0 1 1 0 5 4 3 2 6-5 0-1-1 0 0-1-1 0-1 1-1-1 5-4 5 2 2 0 1 0 3 0 1 0 1 1 1 4 1 1 2 1 1 0 1 0 0 3 0 1 3 1 2 0 3 5 2 3 5 4 1 1 1 0 3 3 3-1 1 0 5 1 2 4 1 0 2 0 7 0 3-2 4-2 3 4 5 6 0 7 2 1 2 1 2 3 4 3 1-1 2 0 0-1 1 0 1 0 2-3 0 1 2 0 1 0 5-6 0-1 2-3 3-1 1 1 4 1 0 4 2 2 1 0 4-1 4 0 1-2 4 2 5 1-1 5 1 1 2 4 2 0 4 3 0 1-2 6 1 2-1 2-1 1 2 4 1 0 3 2 2 0 13 13 2-1 5 1 6 0 3 6 1-1 5 0 1-1 1 0 1-1 3-3 1-1 2 9 4 2 1 0 4 1 0 1 2 3 8-3 7-4 2 0 6 0 2 1 1 0 2 1-4 9-1 1 0 1 1 3 1-1 17 14-2 8 8 14-2 6-2 5 5 2 2 0 1 1 1 7 12 3 11 6 2 0 6-3 2-4-1-4 1-7 0-1 10 1 6 4 2-1 1 0 5 3 1 0 2 2 2 1 1-1 4 0 2 1 14 12-1 1 1 5 3 1 3 0 0-3 1-4 6-2 4 0 1-4 0-1 2-10 0-1 2 1 4 0 1 0 0-1 1-1 4-1 7-4 0-2 0-3-10-1 0 1-5 2-3 1-14-5-2-14-2-1-3 0-1 0-5 1-7 4-5 7-21-14-1-4 0-1 3-3 2-1 1-1 1-1 0-2 0-2 1-3 0-1 2 0 2-1 2-7 4-5 1-3 0-1 1-1 1-2 2-1 1-1 1-1-1-15 1 0 2-2 2 0-3-6-5-4-3-11-5-2-5-3-3-11 1-1 0-1-2-4 15-6 1 0 12 10 4 1 1 1 2 0 3-10 0-13 0-1 3-10 0-1-1-3 0-1 0-1-1-2-1 0-2 0 0-1-2-5-3 0-1-5-1-1-1-1 1-1 7-6 1-1-1-10 3-2 1-1-2-3-1-1 1 0-4-14 1 0 0-1-2-5-1 0 1-2 0-1 2-4 0-1-1-4 1-2 1-4-3-5 1-2 2-3-5-6-1 0-2-2-12-3-1-4 1-2 2-3-8-1-6-9 1-1 1 0 0-1-2-7-1-1-5 4-2-1-1 0 0-1-1 0-4-1-7-3-2 5-3 3-1 2 0 2 0 3-1 4-6 1-4-10-9-3-2-7 0-13-2 0-6-11-4 0 0-1-2-13-2-2-1 0-3-1-3-2-7-2-3 1-6-2-2 1-6-3-1 1-1 0-1 0-2-1-3-2-2-1-2 1-3 1-1 2 0 2-1 1-2 4 0 2-2 5-2 1-1-3-2-3-1-1-2-1-4-3-4-1-6-2-2 0-7 3-1 1 0 1 0 1 1 1 0 1-1 0-4 0 0-1-1 0 0-1 0-1 0-1-1 0-1 0-1 1 0 1-1 4-1 0-13 2-2 0-4 0-1 1-5 4-1 0-2 0-6 0-2 2-9 0-1 1-3-1-1 0-24-24-6-21-4-23 0-1 0-1-1 0 0 1-5 3-2 3 1 1 0 1 0 1-2 3-1 6 0 1-7 13-5-2-3 4-1 4-3 5-1 0-1 1-4 16-1 0-2 2-1 0-1 0 0 1-1 2z","충북 제천시":"M1797 1534l6 3 2-1 6 2 3-1 7 2 3 2 3 1 1 0 2 2 2 13 0 1 4 0 6 11 2 0 0 13 2 7 9 3 4 10 6-1 1-4 0-3 0-2 1-2 3-3 2-5 7 3 4 1 1 0 0 1 1 0 2 1 5-4 1 1 2 7 0 1-1 0-1 1 6 9 8 1-2 3-1 2 1 4 12 3 2 2 1 0 5 6-2 3-1 2 3 5-1 4-1 2 1 4 0 1-2 4 0 1-1 2 1 0 2 5 0 1-1 0 4 14-1 0 1 1 2 3-1 1-3 2 1 10-1 1-7 6-1 1 1 1 1 1 1 5 3 0 2 5 0 1 2 0 1 0 1 2 0 1 0 1 1 3 0 1-3 10 0 1 0 13-3 10-2 0-1-1-4-1-12-10-1 0-15 6 2 4 0 1-1 1 3 11 5 3 5 2 3 11 5 4 3 6-2 0-2 2-1 0 1 15-1 1-1 1-2 1-1 2-1 1 0 1-1 3-4 5-2 7-2 1-2 0 0 1-1 3 0 2 0 2-1 1-1 1-2 1-3 3 0 1 1 4 21 14 5-7 7-4 5-1 1 0 3 0 2 1 2 14 14 5 3-1 5-2 0-1 10 1 6 0 10 11 14 0 36 10-4-35 2-3 19 5-2-18 6-9 2-8 5-5-5-6 2-14-8-12 0-17 8-4 1-7 4 2 9-6-3-6 4-6-7-24 2-8-4-4 2-9-13-18-12-3-1-7-6-3 3-13-2-4 6-8 9-3 2-9 8-1 5-7 11-6-5-2-5-11 12-15 5 0 0 5 13 13 8-2 4-12-8-22-17-10-11-16 14-13 7 3 7-2-2-11 12-4 2-10 10 0 5-17-13-9-6 6-16 2-4 4-12 3-14-22-6 3-12-1-12-18-5-3-6 0-22 16 0 14-7 6-9-3-11-14-12-5-13 29-28 13-11-1-16 5-6-2-4-11 8-14-6-8-6-2-4-20-26-12-12 2-15 8-6 7-5 0-14 16 9 18 3 18z","충북 청주시":"M1464 2278l4-13 21-11 9-26 16-18-5-9 2-17-6-15 13-11 25-9 4-8-5-10 17-20-1-5 4-6 9-7 6 7 9-2 3 7 6-2 15 9 15-14 12 0 6 2 1 7 7 8 18-9 1-10-4-9-20-20-1-8-3 1-7-5-2-6-9 1-3-4 3-14 10-7 2-8-11-7-10-20-7-2-5-8-6 3-12-13-1 15-9 13-8-1-5-6-10 4-4-2 0-9-10-27-12-5-2-13-11-6-8-13-45 13 1-6-4-6-7-1-5 6-7-2-9 7-8-1-9 11 0 10-9-4-9 2 0-7-6 0-6 1-7 11-6-2-9-12-21-1-6 7-13 2-2 5 8 11-3 6-9-5-8 10-2 1-4 0-2 6 0 2-1 8 1 3-1 1-10 7-2 0-1 0-5 6 1 0 1 1 2 1 5 3 4 0 5 4-1 6 0 1 0 3 0 1-1 3-1 2-2 2-3 3-2 1-5 1-2 7-5 11-1 0-2-1 1 5 0 1 2 2 8-3 1 0 0 1 1 0 0 1-1 2 0 1 0 1 0 3 0 1 1 2 2 1 1 0 0 2 0 1 0 2 2 0 1 1 0 4 1 1 1 0-1 3 0 2 2 2 0 1 2 1 0 2 0 1-1 4 0 1 0 2 0 3-2 2-1 1-1 0 0 1 0 1 3 2 1 1 1 0 7 0 2 0 3-1 1 1 0 2 3 3 8 9 0 1 1 4 0 1 1 1 7-2 1 0 1 0 2 2 2 0 2 0 1 0 4-2 2 0 9-4 1 5-4 3 9 18 14 1 6 14-1 4-8 2 9 11 1 14-11 4 6 11-1 25 27 0 12 7 9-7 6-18 9-3 3 2-4 18 6 4 11-3 3 4-10 13-2 7 10 23 7-1z","충북 보은군":"M1496 2305l10-3 10-9 4-11 5 6 7 0 0 4 5-1 1 5 5 1 15-37 7 4 4-9 11 7 6-7 12 9 1 17 23 5-1 7 17 17 4-3 10 7 12-7 7 6 15-2 9 7 18 2 8 11 4-4 34 2 4-9-7-11-11-2 3-2-2-8 8-3 7-16-7-2-1-17 8-21-3-5 3-9-5-10 4-7 6 0 14-13-3-22-21-9-5-6 0-16-8-9-6-3-12 1-6-4-5 3-15-10-6-5 0-16-9-12-14 10-1 10-18 9-7-8-1-7-6-2-12 0-15 14-15-9-6 2-3-7-9 2-6-7-9 7-4 6 1 5-17 20 5 10-4 8-25 9-13 11 6 15-2 17 5 9-16 18-9 26-21 11-4 13 23 3 2 10 12 11z","충북 옥천군":"M1447 2462l20-3 15-10 1 8 10 5-4 12 15-2 5-6 11 3 12 14 1 12-6 10 4 10 2 0 7 0 1 1 1 1 1 0 1-1 9 4 1 1 6-1 9 8 1 1 1 0 4-1 3-6-4-5 0-2 3-4 0-1-3-22 0-1 0-8 0-1 3-5 2-2 5 5 1 1 7 1 8-8 3-5 1-1 5-13 0-1 1-1 1 0 2-6 2-3 1-1 3-1 3-1 4 0-1-2-1-2 1-1 0-1 2 0 2 0 2 0 4-4 2-3 1 0 1 0 21 8 4-8 1-7 1-1 0-1 2-1 1-1 1-1 0-2 5-2 2 2 9-1 4 0 1-6 1-1 2 0 1 0 1-6 1 0 3-2 0-1 4-2 3 0 3-1 0 1 1 3 0 1 2-1 2-4 8-3 5-3 2-1 1 1 6-14 11-6 3-7 10-3 3-9 4-2-5-12-4-2-34-2-4 4-8-11-18-2-9-7-15 2-7-6-12 7-10-7-4 3-17-17 1-7-23-5-1-17-12-9-6 7-11-7-4 9-7-4-15 37-5-1-1-5-5 1 0-4-7 0-5-6-4 11-10 9-10 3-12-3-11 10 1 18-3 16-18 15 2 13-6 6-1 8 4 6-7 9 7 14-9 10-2 12z","충북 영동군":"M1731 2384l-1-1-2 1-5 3-8 3-2 4-2 1 0-1-1-3 0-1-3 1-3 0-4 2 0 1-3 2-1 0-1 6-1 0-2 0-1 1-1 6-4 0-9 1-2-2-5 2 0 2-1 1-1 1-2 1 0 1-1 1-1 7-4 8-21-8-1 0-1 0-2 3-4 4-2 0-2 0-2 0 0 1-1 1 1 2 1 2-4 0-3 1-3 1-1 1-2 3-2 6-1 0-1 1 0 1-5 13-1 1-3 5-8 8-7-1-1-1-5-5-2 2-3 5 0 1 0 8 0 1 3 22 0 1-3 4 0 2 4 5-3 6-4 1-1 0-1-1-9-8-6 1-1-1-9-4-1 1-1 0-1-1-1-1-7 0-2 0-2 5 0 1-1 1 5 6 1 6 0 5 1 1-1 0-4 6 0 1-1 1-2 4-2 5 0 7 0 1 2 4 3 4 8 9 3-1 5 7 1 1 0 6 0 9 1 0 1 5 1 0 1 0 4 4 1 0 5 9 0 1 0 2 3 7 0-1 5 2 5 10 1 0 3 3 4 15 6 1 4-5-1 0 0-5-1-3 8-7 4-4 2-1 1 0 1 5 1 0 1 0 2-1 1 18 6 7 6-2 2 0 4 3 0 1 2 0 8 0 1 0 1 0 2 1 2 4 3 2 0-1 1 0 0-1 0-1 0-1 10 5 1-1 1 0 1-1 2 4 0 1-1 3 0 4 0 1 4 1 2 0 3-2 1 0 1-1 1 0 3-1 2-1 3 2 1 0 1 0 1-1 1-1 0-1 2-2 4-5 2-1 4 0 1 0 7-2 1 0 2-1 1-1 1-1 7-4 5-1 2 0 1 0 4-3 4 0 1 0 5 7 1 0 7 8 1 0 6 2 1-1 5-5 1-8 14-3 12-15 11 5 5-2 19-19-2-20 9-13-2-15 17-11 0-18 8-8-12-16 1-7-7-10 5-8-3-2 12-2 5-7 9-2 11 2 12 13 16-7-6-5-1-10-6-2-2-11-8-11 8-12 5 0 1-5-6-2-6-3-1-1-1-1-2-1 0-1-1-1-1-1-6 0-2-1-3-3-1 0-6 4-2 2-2-2-3 1-1 1-1 1 0 1-6 1-2-1-3 3-1 2 1 1 0 1 1 1 0 1-3 2-4 3-2 0-3-3-1 1-2 0-6-5-2 0-2-5 0-2-3-3-2 0-5-5-1 0-3-6-5-1-1 0-9-4-5-8 0-1-1-9-1 0-2 2-2 2-8 10-1 2-1 5-1 1-2 5-17-3-7 3-5-25 0-1-4-8 3-8z","충북 진천군":"M1281 1806l3 2 13 7 3 15-3 10 24 5-2 24 16 2 3 7 19 8 15 15-4 17 6 7 8 2 6 15 6 0 0 7 9-2 9 4 0-10 9-11 8 1 9-7 7 2 5-6 7 1 4 6-1 6 45-13-8-19-6 1-8-11 29-12 4-7-7-1-1-10 3-2-1-9 6-4-2-11 7-5 0-5-6-5-4 3-3-9-5 4-6-4-2-13-15-13-5 1-13-20-15-8-6 0-4 5-8-2-6-12-13-2-1-11 7 0 2-3-6-13-2-34-5-1-10 10-6-2-5 4-18 3-6 13 13 16-11 4-7 6-3 9-14 1-7-5-18 17-9 1-6 6-10-2 6 15-13 22z","충북 괴산군":"M1685 1763l0 3 1 5 0 2-6 3 4 8 6 0 3 7-1 6-4-4-6 1 6 7-4 5 1 13-30 8-13-7-22 4-11-4-6 12 0 8-7 9-20-10-9 5-3 9-7 28 4 12 6 6-17 13 0 9 6 7-3 12 9 8 3 20 12-2 8 4 12 13 6-3 5 8 7 2 10 20 11 7-2 8-10 7-3 14 3 4 9-1 2 6 7 5 3-1 1 8 20 20 4 9 14-10 9 12 16-6 3-5 15 5 15-6-7-6 0-11-3-3 12-2 10-19 5-2 8 17 0 10 14 4 10 25 4-1 0-13 6-4 2-22 4-6 0-6-6-2 0-10-2-4-9 1-4-10-10-4-17 3-4-4 6 0 9-11 29 3 3-15 13-2 0-12 9-17 21 19 13 1 10-13 5 8 23 14 17 0 2-4-4-10-29-26 0-7 10-16 1-11 7-11 0-12 3-2 1-9-2-1-2-2-1 0-5-3-1 0-2 1-6-4-10-1 0 1-1 7 1 4-2 4-6 3-2 0-11-6-12-3-1-7-1-1-2 0-5-2 2-5 2-6-8-14 2-8-17-14-1 1-1-3 0-1 1-1 4-9-2-1-1 0-2-1-6 0-2 0-7 4-8 3-2-3 0-1-4-1-1 0-4-2-2-9-1 1-3 3-1 1-1 0-1 1-5 0-1 1-3-6-6 0-5-1-2 1-13-13-2 0-3-2-1 0-2-4 1-1 1-2-1-2 2-6 0-1-4-3-2 0-2-4-1-1 1-5-5-1-4-2-1 2-4 0-4 1-1 0-2-2 0-4-4-1-1-1-3 1-2 3 0 1-5 6z","충북 음성군":"M1442 1646l-15 1-9 9 2 21-7 4-3 8 2 34 6 13-2 3-7 0 1 11 13 2 6 12 8 2 4-5 6 0 15 8 13 20 5-1 15 13 2 13 6 4 5-4 3 9 4-3 6 5 0 5-7 5 2 11 4-6 10 8 17-7-4 11 3 14 6-2 3-7 9-4 3-9 9-5 20 10 7-9 0-8 6-12 11 4 22-4 13 7 30-8-1-13 4-5-6-7 6-1 4 4 1-6-3-7-6 0-4-8 6-3 0-2-1-5 0-3-1 0-2 0 0-1-2 3-1 0-1 0 0 1-2 0-1 1-4-3-2-3-2-1-2-1 0-7-5-6-3-4-4 2-3 2-7 0-2 0-1 0-2-4-5-1-1 0-3 1-3-3-1 0-1-1-5-4-2-3-3-5-2 0-3-1 0-1 0-3-1 0-1 0-2-1-1-1-1-4-1-1-1 0-3 0-1 0-2 0-5-2-5 4 1 1 1-1 1 0 0 1 1 0 0 1-6 5-3-2-5-4-1 0 0-1 1-1 1-1 1-1-1 0 0-6 0-4 3-5 3-2 2 1 1 0 1 0 0-1-1 0-1 0-2-3-1-2-2-7 0-1 3-3 1-2 1 0 0-1 1 0 0-8 5-3 1-1 2-6 3-3 5-3 1 0 1-1 1-2 3-4-1 0-5-21-1-1 0-1 1-2 2-2 1 0 3 0 2-4 1-2 6-17 4-1 1 0 1-1 2 0 2-4 1 0 1 0 1 0 3-5-1-8-3-2-1-1-1 0-3-6 0-2-1-1-8-3-3-2-1 0-7 5-13-1-19-15-15-4 8 14-4 21 1 20-18 13-14-1 8 12 0 7-7-5-15-1-10 14 4 13-11 7-31-17-11 10-6 0z","충북 단양군":"M2097 1566l8 22-4 12-8 2-13-13 0-5-5 0-12 15 5 11 5 2-11 6-5 7-8 1-2 9-9 3-6 8 2 4-3 13 6 3 1 7 12 3 13 18-2 9 4 4-2 8 7 24-4 6 3 6-9 6-4-2-1 7-8 4 0 17 8 12-2 14 5 6-5 5-2 8 33 16 3 11 24 22 0 6 15 0 15 5 7 9 5 1 12-12 31 2 9-12 1-10 6-4 6-11 0-15-10-10-10-3 2-12 10-11 5-14-3-13 16-7 5-17 32-19 6-8 1-9 22-5 10-6 1-8 12-10 1-6-6-9 3-3 7-2 5-8 19 1 1-10 11 4 9 8 4-11 11-13-19-10-5-12-13 10-4-2 0-4-7 5-14-3-11-9-6 3-13-3-5-10-14-4-3-10-11-12-15 16-22-2-5 5-8-4-8 9-5-18-18-9 6-11-3-7-13-11-6 6-10-4-4 6-6-7-12-1-5 8-3-3-2 5-12 3-3 7z","충북 증평군":"M1585 1970l-8-4-12 2-3-20-9-8 3-12-6-7 0-9 17-13-6-6-4-12 7-28-9 4-3 7-6 2-3-14 4-11-17 7-10-8-4 6-6 4 1 9-3 2 1 10 7 1-4 7-29 12 8 11 6-1 8 19 8 13 11 6 2 13 12 5 10 27 0 9 4 2 10-4 5 6 8 1 9-13z","충남 천안시":"M1279 2009l5-6 1 0 2 0 10-7 1-1-1-3 1-8 0-2 2-6 4 0 2-1 8-10 9 5 3-6-8-11 2-5 13-2 6-7 21 1 9 12 6 2 7-11 6-1-6-15-8-2-6-7 4-17-15-15-19-8-3-7-16-2 2-24-24-5 3-10-3-15-13-7-3-2-1 0 0-1-1 0-5-12-1 0-2-1-3-5-1 0-1-1-8-2-1 0 0-1-1-1-1-1-2-3-3 1 0 2-4 1-3-1-2-1 0-1-2-3-1 0-3 0-2 0 0-1-6-5-9-1 1-4 1-3-4-4-1-1-2-7-1-2-1 0-1 0-2 0-1 0-3 0-3-3-3 0-1-1-2 0-1-1-1-2 0-1 0-2 0-1-4 0-6 1-1 0-5-2-3 0 0-2 3-4 1 0-3 0-1 0-1 0-2 1-2-1-1-1-1 0-2 0-1 0-5 3 0 1-6 1 0-1-2-1-2 0-1 0-1 0-1-1 0-1-4-1-1 0-2 1-3 3-1 1-1 0-1 0-1 1-1 1-4 4 0 1 0 3 2 2 2 0 1 1-2 3-1 1-1 1-1 1-1 5-1 0-1-1-2-2-3-3-6 5-1 1-2 4-1 2 1 0 1 1 2 2 3 6 1 1 0 1 1 0 1 0 2 6 0 1 1 1 3 3-1 5-1 0-2 1-1 1-3 3 5 8 1 2 1 0-1 1 0 1-1 1-1 0-1 2 0 1 1 1 1 1 0 3 1 1-4 6 1 4 0 1 1 5-1 1 0 3 6 0 4 0 6 3 2 3-7 12-3 5 1 1 1 1 4 0 0 1-1 1-5 23-1 7 0 4 0 1-1 3 2 4 3-2 0-2 3-2 3 1 2 1-1 1 0 5 1 0 1 2 1 2 0 2-1 1 1 2 3 2 1 4 0 10-11 8-11-3 5 5-3 6-6 1 1 4-6 15 3 8-5 12-15 2-24 19-11 17-5 16 9 6 3-6 12 1 12 4 3 6 18 4 7-1 4-12 13-5 14 5 2 8 8 3 8 23 9-4-6-21 1-8 5-3-5-8 7-14-2-12-3-6-1 5-12 1-4-15-7-4 17-11 1-6 6-1 2-6 35 7 4 7 13 3 1 6 9 3 9 12 3-2 11 5 7-3 9 4z","충남 공주시":"M1277 2285l-16-2-3 8-7 2-6-12-13-2-7-13-15-6 2-6-3-6 5-7-10-16 2-15-14-3-3-4 3-5-6-7 10-12-7-12 1-9 14-4-4-7 5-12 8-2 4-11-6-5-6 2-3-6 1-7-5 3-2-5-8 1-13-11 0-9-5-5-8-23-8-3-2-8-14-5-13 5-4 12-7 1-18-4-3-6-12-4-12-1-3 6-9-6-14 7-12-5 1-7-9-18-8 7 1 15-3 12-10 12 2 5-8 5 2 7-5 3 0 10-4 2 3 10-16 24-9 7 0 10-8 9-1 7 4 7-8 14 8 9 0 25 16 14 2 9 12 1 21-14 3 5 12-3 23 11-1 4 3 0 2 5-1 9 10-1-2 4 5 11-7 6 10 12-1 9-27 22-4 16 2 14-10 10 10-1 0 5 5 4-8 15 5 13 18 2 10 15 10-2 21 7 1-19 9 0 5-21 18-23 12 22 7-3 10 14 13-10 0-6 31-12 9-13 23 0 4 9 10 2 5 10 6-4-2-6 3-4 8-4-7-16 6-4 3-10-3-12z","충남 보령시":"M612 2345l1-7-6 1-17-7 6-4 0-4-6-1 3-7-11-1 0 5-6-2 3 10-2 1-7-6-7 0-1-4-7 1-3 4 2 10 10-2zM654 2180l-4-4-5 1-6 15-6-1-1-5-2 36 7 10-3 3 1 10 11 10-3 11 3 1 20-13 5 5-12 3-9 10-8 2 4 4-9 7-8 30 5 3 18-4-6 6 7-1 29 26 12 2-14 14-18 4-3 3-1 4-9-2 10 31 9 2 8 15-2 5 4-1 6 12-1 5-5 0-2 9 2 3-9 11 1 19 6 18-10 13 32-4 12 14 16 3 2 0 10 3 3-3 1 0 8 2 0-1 0-1 9-2 13-4 1 0 0 3 1 0 1 0 5 2 1 0 3-2 8-5 0-1 3-5 2 0 4-1 5-14 3-3 1-2 5-3 3-6 1-11 1-1 2-2 0-3 6-3 2 0 1 0 2 1 1-1 1 0 3-15 0-1-16-3-20-12 1-3 0-1-1-5-1-1 3-4-2-3-1-2-4-3 3-6 2-2 0-2-2-1-4-3 0-1-4-11 2-2-1-6-3-7 4 1 5-4 4 1 1-1 0-1 1-4 2-5 0-1-1 0 1-1 0-2 1 0 2-2 1-16 13-4 3-4-5-6-6-7 4-6-6-6 1 0-3-4 0-1-1 0-1 0-9-5-1-7 0-2-2-7 0-1-3-8-1-4 4-6 0-1-2-2-7-2-2-5-3-7-13 1-1-1-1-5-12 2-3-2-3-10-9-3-2-3-2-2-9 12-9 4-14-6-5 3-3 20-10-1 4-8-1-7-5 3-1 15-8 1 0 6-5 3-5-7 0-9 7-1 8-15 13-6 0-6 4 0 2 5 4-4 11 8 9-4 2-7 1-2 0-1-3-2 0-1-1-1 0-4-1-4-2-1-1-3 1-1-3-3-10 4-3 2-1 1-1 0-5-4 0-2-1 0-1 1-18 3-13-16z","충남 아산시":"M976 1798l1 9-4 4-19 2-16 7-14-4-4 25-1 3-2 25 9 13 1 3 5 10 3 11-2 4 0 1-8 0-7 1-2 2-5 13 2 11 5 1 1 8 7 0 9 6-1 4 8 14 16-2 8 7 6 15-2 7 40-1 17 12-4 12 9 18-1 7 12 5 14-7 5-16 11-17 24-19 15-2 5-12-3-8 6-15-1-4 6-1 3-6-5-5 11 3 11-8 0-10-1-4-3-2-1-2 1-1 0-2-1-2-1-2-1 0 0-5 1-1-2-1-3-1-3 2 0 2-3 2-2-4 1-3 0-1 0-4 1-7 5-23 1-1 0-1-4 0-1-1-1-1 3-5 7-12-2-3-6-3-4 0-6 0 0-3 1-1-1-5 0-1-1-4 4-6-1-1 0-3-1-1-1-1 0-1 1-2 1 0 1-1 0-1 1-1-1 0-1-2-5-8 3-3 1-1 2-1 1 0 1-5-3-3-1-1 0-1-2-6-1 0-1 0 0-1-1-1-3-6-2-2-1-1-1 0 1-2-1-1-7-3-28 14-12-7-17 0-17 9-28 9z","충남 서산시":"M561 1812l4 4-2 3-16-1-11 5 6 9-1 10-10 9 6 19-9-3-9-13 4-15-12-2-4 2-3 13-5 5 7 7-1 6 9 12-2 3 17 27-5 8-1 1 0 1 2 11-2 8-1 3-1 3-2 6-5 3 0 1 6 2 0 1 2 25-1 5 1 30 11 55 10-1 0 6 2-4 31 9 2 6-4 6 10-3 14 6 9-15 1-11 42-9 5 4 18-15 9 6 12-4 4-6 5 1 7-6 1-9 6 0 8-11 1-22 8-7-6-16 5-13 13-1 7-7 0-17 16 7-4-10 5-14-1 0-1-3-1-1-5-15-5-7-1 0-3-6-1 0-1 0 0-1 1-2 0-2-4-2-1 0-7 2-6-4-2-1-2 0-1 1-1-1-3-4 1-1 0-7-1-1-1 0-2-2-3-6-8 7-1 1 0 2-1 2-3 1-4-2 0-1-1 0-2-1 0 1-3 1-1 0-2 0-2 1-1 1-1 1-1 0-1-1-2 0-1 0-1 0-8-3-2 1-1 0-2 1-3-1-2-6 0-2-1 0-4-1-2-5-4-6 2-3 2-1-1-1-3-5 0-9-1-4 0-1-2 0-1 0-1 0-2 0-4-1-2 0-5-2-1-1-1-1-1 0 0 1-1-1-7-5 0-14 12-39 1-7-8-37-14-25-7 4-2-8-13-1-4-6-10-1 2-5-3 3 0 5-27 0-18 5-2-5-6 7-12 7-8-2 3 15 16 4 9-2 3 4 7-4 5 3-4 6 10 2-1 5-8-1-5 8-6-8-16 1-7-6-1 12 14 0 0 8 9 3-3 5 1 6 7-8 10 2 7 18 6-8 7 3 3-4 6 5 2-6-1 14-10 4 6 5-2 6 14 1 4 6-15 7-5-8 2 5-4 6-7-2z","충남 논산시":"M1276 2454l-12 3-4 7-12 4-6-4-1-19-13-7-16 11-4-25 7-27-7-32-31 12 0 6-13 10-10-14-7 3-12-22-18 23-5 21-9 0-1 19 4 7-5 14-20 9-13 28-7 8-8 1-3-6-14 8 4 25 11 14-4 10 2 7 5 2 4 4 4-3 6 12 13-1 4-8 1 11 14 10-5 10 3 26 11 4 13 13 9-4 17 12 7-2 1-2 1-10 0-2 0-1 1-4 1-1 1-1 1 0 6-3 12 6 1-1 2 0 5 0 0-2 1-1 2-1 3-5 3-1 13 9 1 0 0-1 1-5 1-1 1 0 1-7 3 0 1 0 0-1 3 1 0 1 1 1 3 1 1 0 2 0 1-2 7 2 13 14 2-1 3-2-2-6-1 0-2-2-1-1-1-6 1-4 2-1 1-4 2-3 6 0 6 5 4 1 15-5 3-2 0-1 2-8 5-2 1-1 5 6 6-1 1-3 1-1 2-2 0-4-4-31 2-9 9-13-2-10 3-7-8-3-1-9-14-17-2 8-7-1-1-7-9-6z","충남 계룡시":"M1285 2436l-9-1-18-11-10-15 6-6 5 1 0-31-5-10-10-2-4-9-23 0-9 13 7 32-7 27 4 25 16-11 13 7 1 19 6 4 12-4 4-7 12-3 1-12z","충남 당진시":"M924 1816l-15-5-7-7-5-30-4-5-3 6-9-12 2-6-12-24 3-8-31-12 2-1-4 3-38-15-9 2-42-4-56-27-3-5 2-3-16 2-11-9-7-15-17-6-2 5-5 0-17 29 2 3-9 8 9 12-6 5 14 25 8 37-1 7-12 39 0 14 7 5 1 1 0-1 1 0 1 1 1 1 5 2 2 0 4 1 2 0 1 0 1 0 2 0 0 1 1 4 0 9 3 5 1 1-2 1-2 3 4 6 2 5 4 1 1 0 0 2 2 6 3 1 2-1 1 0 2-1 8 3 1 0 1 0 2 0 1 1 1 0 1-1 1-1 2-1 2 0 1 0 3-1 0-1 2 1 1 0 0 1 4 2 3-1 1-2 0-2 1-1 8-7 3 6 2 2 1 0 1 1 0 7-1 1 3 4 1 1 1-1 2 0 2 1 6 4 7-2 1 0 4 2 0 2-1 2 0 1 1 0 1 0 3 6 1 0 5 7 5 15 1 1 1 3 1 0 1 0 3 3 1 1 4 0 3-8 0-1 0-1 6-3 12 0 4-7 0-1 1-5-1 0-1-2 1-1 2-2 3-1 1 0 0 1 0 1 4-2 1-1 2 0 1 1 1 0 5 4 2 0 1 0 8 10 2 5 1 4 1 1 2 0 1 2 1 5 2 5 2 1 4 0 0 1 4 2 0 1 4 4 0-1 1 0 1 1 3 5 1 2 0 2 1-2 8-10 2-2 2-1 0 1 4-4 5 1 2-1 0-1-1-3 0-2-1-1 2-1 1 0 1 1 1 1 2 2 1 1 1 0 1-1 1-1 0-1 2-1 4-2 2 0 2-1-2-2-1-1-2-1-4-4 0-1 2-1 2 2 1 0 1-1 1 1 0 1 1 0 9-2 2-2 7-1 8 0 0-1 2-4-3-11-5-10-1-3-9-13 2-25 1-3zM914 1751l-9-19 0 9 6 11 4-2 6-3z","충남 금산군":"M1390 2492l-12-5 2-5-9-15-9-1 2-28-14-10-8 3-2 7 4 18-4 17 3 8-9 7-5 8 1 6-10 15-3-1-9 13-2 9 4 31 10 1 1 0 3 2-1 0 0 1 5 9 6 4 1 8-1 0 0 1-2 1 0 1-1 2 0 1-1 2 3 4 6 6-2 1 0 1 1 5 2 8-1 2 1 2 0 1 3 0-2 5-1 0 0 9 11 14-1 1 0 1 4 7 0 1-1 2 0 5 12 6 8 8 27-20 2 20 6 2 3 14 7 10 9-5 6 7 10 3 9-9 6 7 14-5 9-10-3-13 7-4-3-8 2-6-6-15 28 10 7 8 6-4 6 1 8 14 6 0 5 11 4-7-6-17 10 0 4-7 5 2 4-2-5-3-2-7-9 3 1-25 14-4-3-7 0-2 0-1-5-9-1 0-4-4-1 0-1 0-1-5-1 0 0-9 0-6-1-1-5-7-3 1-8-9-3-4-2-4 0-1 0-7 2-5 2-4 1-1 0-1 4-6 1 0-1-1 0-5-1-6-5-6 1-1 0-1 2-5-4-10 6-10-1-12-12-14-11-3-5 6-15 2 4-12-10-5-1-8-15 10-20 3-4 5-17 10 2 8-8 2-4 6 1 6-10 6z","충남 부여군":"M1031 2365l-14 3-2 4-25 14-10-6-2-7-10 1 0-6-5 9-7-2-18 4-6-10 4-12-9-12-6 0 3-9-8 0-3-11 2-3 8 3 4-12-15 2-9 8-8 1-10 21-5 3-4-5-15 4-11-3-4-10-4 3-3-3-4-13-8 4-3 4-13 4-1 16-2 2-1 0 0 2-1 1 1 0 0 1-2 5-1 4 0 1-1 1-4-1-5 4-4-1 3 7 1 6-2 2 4 11 0 1 4 3 2 1 0 2-2 2-3 6 4 3 1 2 2 3-3 4 1 1 1 5 0 1-1 3 20 12 16 3 0 1-3 15-1 0-1 1-2-1-1 0-2 0-6 3 0 3-2 2-1 1-1 11-3 6-5 3-1 2-3 3-5 14 6 11 11 4 6 0 17-8 5 2 27-3 11 5 2 8-5 3 3 6-1 25 6-4 14 6 5 9 12 9-3 17 5 20 5 5 4-2 14 5 2-38 13-30 9-2 15 6 18-16 12-5 20 9 13 1 7-3-5-2-2-7 4-10-11-14-4-25 14-8 3 6 8-1 7-8 13-28 20-9 5-14-4-7-21-7-10 2-10-15-18-2-5-13 8-15-5-4 0-5z","충남 서천군":"M726 2525l-16-3-12-14-32 5 1 18-6 9-9 0-5 3-7-2 0 22 8 8 5 0-4 0-3-12 5-9 10-2 21 7 8 10 1 7 11-12 5 2 12 9 13 19 4 14 6-6 10 3-1 7 8 1 3-3 2 6-11 6-7-2-4 6 4-3 5 4 0 22 11-2 1 4 19 22-6 2 0 18 4 6 8-4 48 9 5-12 0-1 1-6 4-7 3 0 1 0 10-2 1-1 3-1 13-2 2 0 6-1 3 0 3-1 1 0 6-5 1-2 1-1 3-6 1-1 2-1 9-2 4-1 1 0 3-1 7-3 7-2 2-1 1-1 5-11-14-5-4 2-5-5-5-20 3-17-12-9-5-9-14-6-6 4 1-25-3-6 5-3-2-8-11-5-27 3-5-2-17 8-6 0-11-4-6-11-4 1-2 0-3 5 0 1-8 5-3 2-1 0-5-2-1 0-1 0 0-3-1 0-13 4-9 2 0 1 0 1-8-2-1 0-3 3-10-3-2 0z","충남 청양군":"M968 2140l-22-10-18-2-14 21-6 22-10-2-6 4-16-8-4 3-6-2-6 22-9 9-3-1-6 14 3 5-9 13-5-8-9-2-14 3-24 17 3 7 2 5 7 2 2 2 0 1-4 6 1 4 3 8 0 1 2 7 0 2 1 7 9 5 1 0 1 0 0 1 3 4-1 0 6 6-4 6 6 7 5 6 8-4 4 13 3 3 4-3 4 10 11 3 15-4 4 5 5-3 10-21 8-1 9-8 15-2-4 12-8-3-2 3 3 11 8 0-3 9 6 0 9 12-4 12 6 10 18-4 7 2 5-9 0 6 10-1 2 7 10 6 25-14 2-4 14-3 10-10-2-14 4-16 27-22 1-9-10-12 7-6-5-11 2-4-10 1 1-9-2-5-3 0 1-4-23-11-12 3-3-5-21 14-12-1-2-9-16-14 0-25-8-9 8-14-4-7 1-7 8-9z","충남 홍성군":"M725 2221l10-4 6-12-3 10 2 2 2 3 9 3 3 10 3 2 12-2 1 5 1 1 13-1 24-17 14-3 9 2 5 8 9-13-3-5 6-14 3 1 9-9 6-22-6-1-5 8-4-2-11-8-3-9 0-5 9-6 0-23 19-14-1-23-8-1-4-6 1-8-6-3 2-11-13-2 1-11 7-12-17 4-13-5-3 5 2 4-39 6-8 8-17-1-7 13 5 12-2 16-6-15-8-1-3 6-4-2-9 3 1-20 7-14-6-12-6 0-1 9-7 6-5-1-4 6-12 4-9-6-18 15-5-4-42 9-1 11-9 15 11 5 8 12 6 23-6 12 4 9-3 4 4 2-2-6 7 3-3-3 10 10-2 15 15-18 9 4 0 5 13 2 11 12 9 3 5-5-1-13 3 17 1-1 1 0 0 2 5 4 1 0 1-1 3-2 10-4 3 3-1 1 1 3 2 1 1 4 0 4 1 1 0 1 3 2 0 1-1 2z","충남 예산군":"M1023 2021l4-12-17-12-40 1 2-7-6-15-8-7-16 2-8-14 1-4-9-6-7 0-1-8-5-1-2-11 5-13-9 2-1 0 0-1-1-1-1 1-1 0-2-2-2 1 0 1 4 4 2 1 1 1 2 2-2 1-2 0-4 2-2 1 0 1-1 1-1 1-1 0-1-1-2-2-1-1-1-1-1 0-2 1 1 1 0 2 1 3 0 1-2 1-5-1-4 4 0-1-2 1-2 2-8 10-1 2 0-2-1-2-3-5-1-1-1 0 0 1-4-4 0-1-4-2 0-1-4 0-2-1-2-5-1-5-1-2-2 0-1-1-1-4-2-5-8-10-1 0-2 0-5-4-1 0-1-1-2 0-1 1-4 2 0-1 0-1-1 0-3 1-2 2-1 1 1 2 1 0-1 5 0 1-4 7-12 0-6 3 0 1 0 1-3 8-4 0-1-1-3-3-1 0-5 14 4 10-16-7 0 17-7 7-13 1-5 13 6 16-8 7-1 22-8 11 6 12-7 14-1 20 9-3 4 2 3-6 8 1 6 15 2-16-5-12 7-13 17 1 8-8 39-6-2-4 3-5 13 5 17-4-7 12-1 11 13 2-2 11 6 3-1 8 4 6 8 1 1 23-19 14 0 23-9 6 0 5 3 9 11 8 4 2 5-8 6 1 6 2 4-3 16 8 6-4 10 2 6-22 14-21 18 2 22 10 9-7 16-24-3-10 4-2 0-10 5-3-2-7 8-5-2-5 10-12 3-12-1-15z","충남 태안군":"M512 1885l-5 0-5-5-3 6-11-1-11 17-3-2 1-14-6-4 1-7 10 1 17-9 1-4-19-6 2-10 7-7-2-4 8-9 1-11 4-3 6 2 4-6-9-1 0-11-16-16 8-11-6-12 6-14-4-6-10-1 9-5 1-10-8 8-7 0-1 7 4 11-1 16 4 7-8 22 7 6-7 2-2-3-4 4-23-11 3-4-3-1-29 14-7-5-5 16-15 3 11 9-1 6-6 4 6 0 1 9 3-2 2 4-6 13-12 11 10 7-5 5 2 7-10 1 2-13-7-6 4-10-8-1-2-7-2 6-6-3 5 8-8 0 13 12-4 9-5 0 3 6-9 2 6 5-2 8-4 0 3 5-6 7-6-3 3 11-5-2 2 4-9 0-3 5 0-4-4 0 8 9 1 11 7 1 2 4 0 9-10 13 5 8-5 4-1 6 17-16 2-5 5 0 2-7-2-12-7-6 14-2 6-2 15 5-2 6 15 10 9-4-1 10-9 9 13-5 6 8-13 14-33-12-5 6 3 3-13 5 7 25 12-2 4 4 4-2 12 4 2-11 8-3 1-5 17-2 1-6 6-2 1-3-5-2 1-10 10 0 3 4 15-16 5-3 3 3-8 3 2 23-9 10 3 22 15 0 9 14 5 20-3 18-7 5-2-9-2 2 3 3 1 17-4 8 7 9 8-4 4-6 5 7 7-12 11-12 0-7 4 3 11-3 5-6-11-55-1-30 1-5-2-25 0-1-6-2 0-1 5-3 2-6 1-3 1-3 2-8-2-11 0-1 1-1 5-8zM545 2103l-6-3-2-10-5-2-9 2 0 5-6-3-15 9 1 16-9-2 2 14 11 16 2 26-2 17 4 8 4-1-6 5 1 16-6 16 5 3 0 24 27 0 1 4-6-2-6 14 5 1 4 8 11 4 3-9 9-1 6 3 2 7 9-1 1 8 4-1 3 6 5 1-4-11 10-10-6-12 4-5-9-3 0-6-12-7 9-12-7-10 1-17-4 4-5 0 2-17-3-6-5 2 2-6-10 1-3-5 6-2 1-3-9-18 3-7-3-16-10-2-3-5 4-5 9-2 0-8-3-3z","전북 전주시":"M1224 2898l2-1 5-5 1 0 1 0 5-13 0-1-1 0-2 0-1 0-2 0-9 1-2-2-3-3-1-3 1-4 1-6 0-2-3-3-1 0-3-7 0-1-2-2-1 0 0-2-1-4-2-1-1 1-5 3 1 1-1 1-1 1-1 0-2-1-1 0-1 1-1 1-3-1-2 0-1 0-2 0 0-2-1-2-1-3-9-16-1-1-2-1 0-1 0-1 0-1 0-1-1-3 0-1 0-1-3-4 0-3-1-1-1-1-1 0-1 0-1-1-1-2 0-1-1 0-2-1-2 0-5 0-4-1-4 2 0 1-1 0-1 1-1 0-1 1-6 0 0 1-4 2-2 0-3 1-2 0-3 1 0 1-4-4-1-1 0-1-14-2-1 0-1 0-1 0-1 6-1 0-6 2-1-1-2-1 0-1-2-3-2 0-2 0-30 5-3 9 8 9-1 9 1 0 2 1 2 2 1 1 1 0 2 1 1-1 4-5 3-1 0 3-1 1 1 2 1 0 0 1-1 3 0 1 0 1 5 5 0 1 1 0 2-1 5-2 1 0 5 2 0 1 2 5 0 1 2 4 2 0 0 1 0 1 0 5-1 0-1 0-1 0-2 0-1 5 0 1 2 1 2 0 8 1 0 3 1 2 1 3 1 2-2 0 1 6 0 1 0 1 0 1-1 0-1 4-1 9 1 1 0 1 7 16-17 11-2 8 15 8 1 7 12 12 0-1 2-3 4-3 1-1 1 0 0-1 0-7 3-3 3-4 10 3 1 0 1-2 1-1 10-4 0-1 8-4 4 1 0-1 0-1 0-2 1-1 0-1 2-1 0-1 0-1-1 0 1-5 0-1 1 0 2-2 0-2 8-3 2 0 3 1 6 5 0 1 1 0 1 0 4-4 2 0 1 0 2 2 2 1 1 2 1 0 3-2 2-9-1-1 0-1 8-6 1-3 0-1 2-1 2-3 0-1z","전북 군산시":"M841 2688l11 1-7 19-11 7-4 1-18-11-18 11-50 6 2 7-5 0-4-8-71 5-2 8 0-7-8-2 7 3 0 24 7 4-4 9 2 2 1-5 3 1-29 90-9 1 4 8-12 16-12-2-6-8-8 1 1 8 7 5-6-2 3 4-5 2 4 1 1 6 3 1 3-4-2-5 8-4-2 6 9 2 20-24 1-13 28-86 25-2 4 19-4 10 0 2 1 1 1 0-2-1 0-2 5-13 14-1 0 18-10 0 10 0 0-45 23 8-4 11 0 43 13-1 1-5 1 5 8 3 22 0 5-5 2 19 6 0 2-1 7 0 4-1 9-2 3 0 34-6 7 4 3 0 11-1 6-1 0-15 3-4 13-4 13-5 2-1 4-3 4-4 2-3 3-1 2 0 2 1 1 0 1-1 3-1 1 0 1 1 2-1 3-4 3-3 5-5 3-3 1-3 1-2 1 0 0-1-1-1 2-6 0-2 1 0 1-1 2-1 3-3 1-1 0-1-1-2-2-1-1 0-1 0-1-1-1-1 15-11 0-7 5-5-1 0 0-2 0-1 4-4 2-6 0-1 0-4-1-2 0-1-10-3-1-1-1 0-1-2-1-2-1-1-5-4-4-6 0-2-3-2-4-3-1 0-2-2-1-5 0-1 1 0 1-1 0-2-2-2-1-1-1-1-3-10 1-1-1-4-1 1-2 1-7 2-7 3-3 1-1 0-4 1-9 2-2 1-1 1-3 6-1 1-1 2-6 5-1 0-3 1-3 0-6 1-2 0-13 2-3 1-1 1-10 2-1 0-3 0-4 7-1 6zM632 2886l3-2-6 4 35 81 1-2z","전북 익산시":"M1054 2550l-7 3-13-1-20-9-12 5-18 16-15-6-9 2-13 30-2 38-5 11 1 4-1 1 3 10 1 1 1 1 2 2 0 2-1 1-1 0 0 1 1 5 2 2 1 0 4 3 3 2 0 2 4 6 5 4 1 1 1 2 1 2 1 0 1 1 10 3 0 1 1 2 0 4 0 1-2 6-4 4 0 1 0 2 1 0-5 5 0 7-15 11 1 1 1 1 1 0 1 0 2 1 1 2 0 1-1 1-3 3-2 1-1 1-1 0 0 2-2 6 1 1 0 1-1 0-1 2-1 3-3 3-5 5-3 3-3 4-2 1-1-1-1 0-3 1-1 1 2 7 6 4 10-6 16-2 13 11 16-7 2-5 16 6 4-8 4 15 9 5 13 0 7 6-3 4 3 3 3-9 30-5 0-2-3-4-1-1-1-1 1-1 1-2 1 0-1-2-1 0-1-1-2-4 1-3 1 0 1 0 1 0 1 0 1 0 1-2 1-3 0-1 2-1 0 1 6 2 4 1 1 0 4 3 1 1 1 1 2 1 6-3 3-3 0 1 14-13 0-1 0-1 0-2 0-1 5-12 1 0 3-11 0-1 0-1-1-4 0-1 2-9 0-1 1-16 14-10 0-6 0-1-2-3-1-5-2-2-1-1-1-1 1-4 4-9 4-5 5-6 0-2 0-1 1-1 1-1 0-1 3-3-7-9-7 2-17-12-9 4-13-13-11-4-3-26 5-10-14-10-1-11-4 8-13 1-6-12-4 3z","전북 정읍시":"M1101 3023l-1 0-1 4-1 2 0 1-3 1-1 0-3-1-4 1 1 0-1 1-8 1-1-1-1 0-3 2-1 0-2-2-2 0-1 0-7-9-1 0-2 0-1-1-1-1-2-1-1 0 0-1 0-1-1-2-2-2-1 0-4-2 0-1-1 0-2-3 1-1 0-5-2-7-1-1-6-8-3-2-3-2-2-1-1 0 0-1-1 0-3-2-7-2-4-1-3 2 0 1-3 1-1-1-5 0-1 1 0 1-4-6-1-2 0-2 0-1-4-7-3-4-5-4-1 1-1 0-2-1-7-5-2-1-1-1-1 0-1 0-7-1 2 1-4-2-1-3-7-1 0 1 0 1 6 7 1 2 0 5-1 3-1 1-7 8-1 0-1 2-1 1-20 1-3 3-2 1-7 4 1 4-1 0-1 0 0 1 0 1 2 4 2 4 1 0 2 1-1 2 0 1 4 3 1 0 1 0 0 1-1 1-1 0-1-1-1 4 0 1-3 6-2 1-1 1-1 1 0 1 0 1 0 1-1 0-1 0-5-2-3-1-8 7-1-1-3-6-2-2 0 1-2 2-5 6-1 0-3 0-1 0-4-3-1-1-1-3-1 0-1 0-4 4-1 3-1 12-2 2-1 0-1-1-5-3 1-1-1 0-2-1-1 3 0 1-1 0-4-2-1 0-1 7-3 5 1 1-10 5 0 1-2 4-3 11 0 1-1 1 1 2 0 1 1 5-1 1-1 11 1 1 0 1 0 6 1 1-1 6 2 2-1 9-1 0-4 2 0 1-1 2 1 4 0 1 2 1 17 5 12-6 12 13-5 6 2 6-4 16 10 9-11 10 1 3 8 3-5 15 7 25 7-3 8 3 18-1 0-15 7-3 7 7 10 2-3 16 9-4 14 4-6-12 1-6 9 0 6-5 6 7 8-3 12 4 8-6 4 4 6-3 0-6 5-3-10-19 1-15 14-5 3-8 19-18 4 1 10 18 21-9 3 10 22 15 4 12 10-7 13 9 21-2 1-10-7-2-5 7-1-5 9-14 9 1 0-5-26-14 7-16-8-17 16-6 2-6-12-19 2-7-3-31-8-7 2-8z","전북 남원시":"M1521 3146l-10 8-3 13 1 13 8 6 0 12-13 11-2 17-13 6-25-12 10-6 1-10-9-2-3-11-8-6-1-7-8-4 0-8-3-3-14-4-3-6-9 0-3 7-10-12-13 2-9-11-6 1-5 7 3 5-15 2-16-12-2 1-1 0-1-2-1 1-1 1-1 1-2 3-2 1-3 1-3 0-4-4-1 0-1 1-1 1 0 1 0 2 1 2 2 1 1 2 3 2 1 1 1 0 1-1 2 8-3 7-2 2-2 0-2-2 0 1 0 1 0 1 3 3 0 1 5 4 1 1 3 3 1 0 0 1 2 11-2 3-1 0-2 1-3 0-4 0 0 1-1 0-3 2-3 2-5-3-1 0 0-1-1 0-3 2-6-3 0 1-1 0-1 2-2 16 2 3 1 6 0 1 1 5-2 1-2 3-1 2 1 2-3 3-2 2-7 20-3 4-4 2-2-1-4 0-1 3-1 1-1 0-11-6-1 2-1 1-1 3-4 3-1 4-1 4 1 1 0 2-2 5 0 1-1 2-1 1-1 0-7-1-2 2-5-2-2 5-1 1-3 8-3 7-2 3 0 1 3 2-4 4-2 2-1 1-5 8-5-1-1 1-1 1-2 3-1 1-2 9 0 1 2 0 3 4-1 0-3 1-1 0 0 1-3 6 4 7 13 7 6-1 8-18 9 2 20 21 23-2 19 9 36-17 17 10 7 10 7-5 0-6 18-23 5-15 8-7 8-6 10 3 14-4 12 7 13 0 18 13 6 9 7 2 2 5 20 10 8 10 7 0 15-9 2-7 11-8 2-9-9-14-2-10 13-11 0-8 9-14 19-15 4-22 7-10-17-6-6 3-7-10 0-19 13-9-2-11-5-2-9-13 1-7-7-5 2-11-13 0-17-17z","전북 김제시":"M1102 2909l-2-1-1 0-3 0-1 1-1 0-2-2-1 0-2-1-1-1-5-1 1-2-2-1-1 0-2 1 0 1-1-1-2 0-1-1 0-1-2-2-2 1-5 1-1 0-1 0 0-1-2-2-6-4-1 0-1-1-3-3-1 0-2-4-1-4 1-1-1-2 0-2-1-2-1-3 5-6 0-1 0-1 0-2 1-1 2-3 4-6-1 0 0-5 0-1 0-1-1-3-1-3 0-1 0-1 0-2 1-9-8-9-3-3 3-4-7-6-13 0-9-5-4-15-4 8-16-6-2 5-16 7-13-11-16 2-10 6-6-4-2-7-1 0-2-1-2 0-3 1-2 3-4 4-4 3-2 1-13 5-13 4-3 4 0 15-6 1-11 1-3 0-7-4-34 6-3 0-9 2-4 1-7 0-2 1-6 0 6 28 5 1 1 16 6 12 52 16 16 45 10-1 3 10 6-2 2 14-4 5 8-3-2 6 5-2-4 9 8-1 0 4 2-3 2 1 1 0-1-4 7-4 2-1 3-3 20-1 1-1 1-2 1 0 7-8 1-1 1-3 0-5-1-2-6-7 0-1 0-1 7 1 1 3 4 2-2-1 7 1 1 0 1 0 1 1 2 1 7 5 2 1 1 0 1-1 5 4 3 4 4 7 0 1 0 2 1 2 4 6 0-1 1-1 5 0 1 1 3-1 0-1 3-2 4 1 7 2 3 2 1 0 0 1 1 0 2 1 3 2 3 2 6 8 1 1 2 7 0 5-1 1 2 3 1 0 0 1 4 2 1 0 2 2 1 2 0 1 0 1 1 0 2 1 1 1 1 1 2 0 1 0 7 9 1 0 2 0 2 2 1 0 3-2 1 0 1 1 8-1 1-1-1 0 4-1 3 1 1 0 3-1 0-1 1-2 1-4 0-2 0-1 1-2 3-7 1-5-3-3-4-5 2-4 2-2 3-5 1-2 6-6 1-1 1 0 0 1 1-1 2-1 1-1 1-1 0-2-1-2-12-12-1-7-15-8 2-8 17-11z","전북 완주군":"M1155 2634l7 9-3 3 0 1-1 1-1 1 0 1 0 2-5 6-4 5-4 9-1 4 1 1 1 1 2 2 1 5 2 3 0 1 0 6-14 10-1 16 0 1-2 9 0 1 1 4 0 1 0 1-3 11-1 0-5 12 0 1 0 2 0 1 0 1-14 13 0-1-3 3-6 3-2-1-1-1-1-1-4-3-1 0-4-1-6-2 0-1-2 1 0 1-1 3-1 2-1 0-1 0-1 0-1 0-1 0-1 3 2 4 1 1 1 0 1 2-1 0-1 2-1 1 1 1 1 1 3 4 0 2 2 0 2 0 2 3 0 1 2 1 1 1 6-2 1 0 1-6 1 0 1 0 1 0 14 2 0 1 1 1 4 4 0-1 3-1 2 0 3-1 2 0 4-2 0-1 6 0 1-1 1 0 1-1 1 0 0-1 4-2 4 1 5 0 2 0 2 1 1 0 0 1 1 2 1 1 1 0 1 0 1 1 1 1 0 3 3 4 0 1 0 1 1 3 0 1 0 1 0 1 0 1 2 1 1 1 9 16 1 3 1 2 0 2 2 0 1 0 2 0 3 1 1-1 1-1 1 0 2 1 1 0 1-1 1-1-1-1 5-3 1-1 2 1 1 4 0 2 1 0 2 2 0 1 3 7 1 0 3 3 0 2-1 6-1 4 1 3 3 3 2 2 9-1 2 0 1 0 2 0 1 0 0 1-5 13-1 0-1 0-5 5-2 1 0 1-2 3-2 1 0 1-1 3-8 6 0 1 1 1-2 9-3 2-1 0-1-2-2-1-2-2-1 0-2 0-4 4-1 0-1 0 0-1-6-5-3-1-2 0-8 3 0 2-2 2-1 0 0 1-1 5 1 0 0 1 0 1-2 1 0 1-1 1 0 2 0 1 0 1-4-1-8 4 0 1-10 4-1 1-1 2-1 0-10-3-3 4-3 3 0 7 0 1-1 0-1 1-4 3-2 3 0 1 1 2 0 2-1 1-1 1-2 1-1 1 0-1-1 0-1 1-6 6-1 2-3 5-2 2-2 4 4 5 3 3-1 5-3 7-1 2 0 1 0 2 1 0 14 9-2 8 8 7 3 31 11 2 21-20 3-7-7-12 3-10-4-5-1-17 4-1 6-10 1-17 19-6 12-13 23 15 2 12 13-1 10 9 4 6-1 7 15-3-7-25 5-15-4-2 2-7-6-6-1-8 16-21 5-1 3-10 0-1-1-1 10-3 1-2 9-3 4-3-2-2-1 0-2-4-1 0-1-2 1-1 2-4 0-1-1-2 5-3 3-3 3-2-2-6 1-4 1-1-1-2 1-4 2-1 1-1 5-3 1-5 0-1 1 0 0-1-1-7-2-3 1-3 0-1 2-2 1-1 6-2 1-8 0-1 0-4 1-2-2-11 1 0-1-9 1 0 3 0 1 0 2-1 3-1 3-2 3-1 1 0 1 0-3-5 0-4-1-5 0-1 2-4 0-1-3-9 4-5 0-1 0-1 0-1-7-8 1-4-3-15 0-1 1-2 0-1 5-2 1-1 1-3 1-2 2 0 1 0 6-2-2-3 0-1 1-3 0-1 0-2-2-10 2-4 3-5 5-1 1 0 1 0 0-1 1-1 0-5 1-2 0-1-4-7 0-1 1-1-11-14 0-9 1 0 2-5-3 0 0-1-1-2 1-2-2-8-1-5 0-1 2-1-6-6-3-4 1-2 0-1 1-2 0-1 2-1 0-1 1 0-1-8-6-4-5-9 0-1 1 0-3-2-1 0-10-1 0 4-2 2-1 1-1 3-6 1-5-6-1 1-5 2-2 8 0 1-3 2-15 5-4-1-6-5-6 0-2 3-1 4-2 1-1 4 1 6 1 1 2 2 1 0 2 6-3 2-2 1-13-14-7-2-1 2-2 0-1 0-3-1-1-1 0-1-3-1 0 1-1 0-3 0-1 7-1 0-1 1-1 5 0 1-1 0-13-9-3 1-3 5-2 1-1 1 0 2-5 0-2 0-1 1-12-6-6 3-1 0-1 1-1 1-1 4 0 1 0 2-1 10-1 2zM1054 2834l0 2 0 1 0 1 1 3 1 3 0 1 0 1 0 5 1 0-4 6-2 3-1 1 0 2 0 1 0 1-5 6 1 3 1 2 0 2 1 2-1 1 1 4 2 4 1 0 3 3 1 1 1 0 6 4 2 2 0 1 1 0 1 0 5-1 2-1 2 2 0 1 1 1 2 0 1 1 0-1 2-1 1 0 2 1-1 2 5 1 1 1 2 1 1 0 2 2 1 0 1-1 3 0 1 0 2 1 0-1-1-1 1-9 1-4 1 0 0-1 0-1 0-1-1-6 2 0-1-2-1-3-1-2 0-3-8-1-2 0-2-1 0-1 1-5 2 0 1 0 1 0 1 0 0-5 0-1 0-1-2 0-2-4 0-1-2-5 0-1-5-2-1 0-5 2-2 1-1 0 0-1-5-5 0-1 0-1 1-3 0-1-1 0-1-2 1-1 0-3-3 1-4 5-1 1-2-1-1 0-1-1-2-2-2-1z","전북 진안군":"M1353 2677l-1 1 0 1-1 0-1 0-5 1-3 5-2 4 2 10 0 2 0 1-1 3 0 1 2 3-6 2-1 0-2 0-1 2-1 3-1 1-5 2 0 1-1 2 0 1 3 15-1 4 7 8 0 1 0 1 0 1-4 5 3 9 0 1-2 4 0 1 1 5 0 4 3 5-1 0-1 0-3 1-3 2-3 1-2 1-1 0-3 0-1 0 1 9-1 0 2 11-1 2 0 4 0 1-1 8-6 2-1 1-2 2 0 1-1 3 2 3 1 7 0 1-1 0 0 1-1 5-5 3-1 1-2 1-1 4 1 2-1 1-1 4 2 6-3 2-3 3-5 3 1 2 0 1-2 4-1 1 1 2 1 0 2 4 1 0 2 2-4 3-9 3-1 2-10 3 1 1 0 1-3 10 1 1-6 10 0 1 1 3 1 4 4 3 1 1 1 0 0 1 0 1 2 6 0 1 2 3 1 5 0 1 1 2 1 0 1 0 1 0 1 3 0 1 0 1 0 1 1 2 1 2 3 6 0 1-2 12 0 1 2 6 0 1-5 11 6 3 2 1 1 0 2-1 3-1 1 0 1 1 7 6 1 1 1 0 1 2 0 1 2 3 0 1 1 4 0 1 0 1 0 1 3 2 7-4 2 0 2 0 4 0 1 0 0-1 9-3 1 0 2 2 0 2 1 2 0 1 1 2 1 0 1-1 9-3 0 10 9-1 3 4 2 0 1-1 1 0 1 0 1 2 4 2 5 3 5 3 1 1 8 1 2 3 1 1-1 8 1 0 1 0 0 1 1 1 0 3 1 0 0 1 5 3 21-2-2-17 10-21-15-16 6-10-2-8 11-9-2-16 16-19 22-17-10-24 1-17 7-16 10-4 8 8 8-1 5 8 16 6 13-15 5 2 5-24 10-8 4-8-6-12-3 1-11-14-1-6 4-2-8-2-10 5-5-2 8-19-13-15-5-10-7 0-4-10 5-14-17-24 2-7-7 0-3-7-14 5-6-7-9 9-10-3-6-7-9 5-7-10-3-14-6-2-2-20-27 20-8-8z","전북 무주군":"M1564 2632l-14 4-1 25 9-3 2 7 5 3-4 2-5-2-4 7-10 0 6 17-4 7-5-11-6 0-8-14-6-1-6 4-7-8-28-10 6 15-2 6 3 8-7 4 3 13-9 10 3 7 7 0-2 7 17 24-5 14 4 10 7 0 5 10 13 15-8 19 5 2 10-5 8 2-4 2 1 6 11 14 3-1 6 12-4 8 1 15 7 9 4-4 17 7 6-6 6 8 6 0 7 6 1 8 10 8 16-9 4-16 4 0 7-14 0-8 5-9 11 7 8-1 13-13 16-8 8 5 10-14 12 2 3-10 7-5-2-9 6-7 1-9 8 2 12-6 1-1 1 0-2-6-1-13 4-2 6-2 1-2 1-2 1 0 4-2 1-1 4-7 0-1-6-6-6-17-1-6-3-1-1-1 3-4 0-1 1 0-11-9-1 0-3-3 1-4 1 0 0-1-3-13 0-1 0-1 1 0 1-5-1 0-6-2-1 0-7-8-1 0-5-7-1 0-4 0-4 3-1 0-2 0-5 1-7 4-1 1-1 1-2 1-1 0-7 2-1 0-4 0-2 1-4 5-2 2 0 1-1 1-1 1-1 0-1 0-3-2-2 1-3 1-1 0-1 1-1 0-3 2-2 0-4-1 0-1 0-4 1-3 0-1-2-4-1 1-1 0-1 1-10-5 0 1 0 1 0 1-1 0 0 1-3-2-2-4-2-1-1 0-1 0-8 0-2 0 0-1-4-3-2 0-6 2-6-7-1-18-2 1-1 0-1 0-1-5-1 0-2 1-4 4-8 7 1 3 0 5 1 0-4 5-6-1-4-15-3-3-1 0-5-10-5-2z","전북 장수군":"M1521 3146l9-20 12-10-3-11 5-13 6-7 12-3-8-11-5-17 8-11 0-7 9-9 1-20 6-11 9-6 3-56 4-5 8 3 5-10 12-10-10-8-1-8-7-6-6 0-6-8-6 6-17-7-4 4-7-9-1-15-10 8-5 24-5-2-13 15-16-6-5-8-8 1-8-8-10 4-7 16-1 17 10 24-22 17-16 19 2 16-11 9 2 8-6 10 15 16-10 21 2 17-21 2-5-3-3 2-4 4-1 0-5 1-3 1-5-1-5 1-2 1-1 0-3 0-2-1-5-1-3 1-2 1-5 4-1 2-1 12 0 2-1 3 0 3 4 3 0 9-1 1-3 3-2 1-5 3 1 9 16 12 15-2-3-5 5-7 6-1 9 11 13-2 10 12 3-7 9 0 3 6 14 4 3 3 0 8 8 4 1 7 8 6 3 11 9 2-1 10-10 6 25 12 13-6 2-17 13-11 0-12-8-6-1-13 3-13z","전북 임실군":"M1137 3191l6 5 10 0 12 42 17-1 7 3 4-5-2-8 16-15 6-2 11 1 11 14 11-9 22 11 10-6 7 3 13-2 2-16 1-2 1 0 0-1 6 3 3-2 1 0 0 1 1 0 5 3 3-2 3-2 1 0 0-1 4 0 3 0 2-1 1 0 2-3-2-11 0-1-1 0-3-3-1-1-5-4 0-1-3-3 0-1 0-1 0-1 2 2 2 0 2-2 3-7-2-8-1 1-1 0-1-1-3-2-1-2-2-1-1-2 0-2 0-1 1-1 1-1 1 0 4 4 3 0 3-1 2-1 2-3 1-1 1-1 1-1 1 2 1 0 2-1-1-9 5-3 2-1 3-3 1-1 0-9-4-3 0-3 1-3 0-2 1-12 1-2 5-4 2-1 3-1 5 1 2 1 3 0 1 0 2-1 5-1 5 1 3-1 5-1 1 0 4-4 3-2 0-1-1 0 0-3-1-1 0-1-1 0-1 0 1-8-1-1-2-3-8-1-1-1-5-3-5-3-4-2-1-2-1 0-1 0-1 1-2 0-3-4-9 1 0-10-9 3-1 1-1 0-1-2 0-1-1-2 0-2-2-2-1 0-9 3 0 1-1 0-4 0-2 0-2 0-7 4-3-2 0-1 0-1 0-1-1-4 0-1-2-3 0-1-1-2-1 0-1-1-7-6-1-1-1 0-3 1-2 1-1 0-2-1-6-3 5-11 0-1-2-6 0-1 2-12 0-1-3-6-1-2-1-2 0-1 0-1 0-1-1-3-1 0-1 0-1 0-1-2 0-1-1-5-2-3 0-1-2-6 0-1 0-1-1 0-1-1-4-3-1-4-1-3 0-1 6-10-1-1-5 1-16 21 1 8 6 6-2 7 4 2-5 15 7 25-15 3 1-7-4-6-10-9-13 1-2-12-23-15-12 13-19 6-1 17-6 10-4 1 1 17 4 5-3 10 7 12-3 7-21 20-11-2-2 7 12 19-2 6-16 6 8 17-7 16 26 14 0 5-9-1-9 14 1 5 5-7 7 2z","전북 순창군":"M943 3238l29 21-6 8 6 3-1 9 4 1 0 5 7-1 2 14 11-3-2 4 4 6 28-2 1-1 3-2 1 0-4-27 8 0 2-6 0-1 3-4 3-1 2-1 1 0 1-2 2-6 1-4 0-1-1-8 1-1 0-1 12 5 16-8 0-1 1 6 0 1 0 1-1 2 3 22-1 1 6 1 6 6-2 5-1 4-1 5-1 3 0 2-1 1 2 4 0 1-3 3-13-1 3 10 7 8 0 2 8 2 2-1 1-2 4-2 3 5 1 7 6 5-1 4-2 4-1 0 0 1 0 1 1 1 2 4-1 4 2 7-4 3-11-3 0 2-1 8 0 1-1 1-1 2-1 0-2 1-1 2 0 1 7 5 1 0 7 0 2 3 3 3 9 0 7 5 7 4 4 2 3 1 9-1 1 0 0-1 7-2 1-2 0-2 2-1 12-1 1-1 1-4 0-2 4-3 5-7 1-1 2-1 4-3 4 0 10-4 1-1 0-1 1 1 0-1 1 0 3-1 1 0-3-4-2 0 0-1 2-9 1-1 2-3 1-1 1-1 5 1 5-8 1-1 2-2 4-4-3-2 0-1 2-3 3-7 3-8 1-1 2-5 5 2 2-2 7 1 1 0 1-1 1-2 0-1 2-5 0-2-1-1 1-4 1-4 4-3 1-3 1-1 1-2 11 6 1 0 1-1 1-3 4 0 2 1 4-2 3-4 7-20 2-2 3-3-1-2 1-2 2-3 2-1-1-5 0-1-1-6-2-3-13 2-7-3-10 6-22-11-11 9-11-14-11-1-6 2-16 15 2 8-4 5-7-3-17 1-12-42-10 0-6-5-21 2-13-9-10 7-4-12-22-15-3-10-21 9-10-18-4-1-19 18-3 8-14 5-1 15 10 19-5 3 0 6-6 3-4-4-8 6-12-4-8 3-6-7-6 5-9 0-1 6z","전북 고창군":"M822 3127l-2 0-2 0-7-2-1 0-1 0 0 1-1 0 0 1-1 0-6 4-7-1-3-1-2-1-2 1-2 1-7 4 0 5 9 15-21-25-13-4-6 2-1 5-8-2-3 12-11 14-1 14-1-11-11-4-17 2-3 6-6-1-4 11-2-7-12-1-19 10-8 9 3 6-5-2-5-10-18 42-19 30-7 0 5 1-5 16 13-2 3 7 15 3 6-4 13 18-1 16-11 9 16 13-3 23 16-12 6 14-5 21 5 2 3 10 7 8 15-7 17 4 10 9 4-17-7 1 2-12 12-1 5-6 18 15 14 1 0-7 7-1 11-23 15 7 5-7 6 1 5-15 12 0 5-6 5-12-2-12-6-5 11-3 15-14-2-19-12-13 3-4 6 2 12-15 8-2-7-25 5-15-8-3-1-3 11-10-10-9 4-16-2-6 5-6-12-13-12 6-17-5z","전북 부안군":"M910 2985l-2-1-2 3 0-4-8 1 4-9-5 2 2-6-8 3 4-5-2-14-6 2-3-10-10 1-16-45-52-16 6 17-7-2-36 6-11-2-2-5-4 0-8 12 4 6 1 32-14 13-11 21-23 22 3 2-2 5-2-8-7-4-22-33-6-2-1 2 27 33-19 8-5 15-1-3-10 12-26 21-12 2 0 3-6 2 8 7-4 8 5 0 0 4-5 0-3 9 6 4 0 7 2-4 7 1 7 6 4 10 15 7 4-9 1 7 9 2 15-7 9 1 14-5 24 4 13-2 25 7 5-6 12 17 2-1 2-1 2 1 3 1 7 1 6-4 1 0 0-1 1 0 0-1 1 0 1 0 7 2 2 0 2 0-2-1 0-1-1-4 1-2 0-1 4-2 1 0 1-9-2-2 1-6-1-1 0-6 0-1-1-1 1-11 1-1-1-5 0-1-1-2 1-1 0-1 3-11 2-4 0-1 10-5-1-1 3-5 1-7 1 0 4 2 1 0 0-1 1-3 2 1 1 0-1 1 5 3 1 1 1 0 2-2 1-12 1-3 4-4 1 0 1 0 1 3 1 1 4 3 1 0 3 0 1 0 5-6 2-2 0-1 2 2 3 6 1 1 8-7 3 1 5 2 1 0 1 0 0-1 0-1 0-1 1-1 1-1 2-1 3-6 0-1 1-4 1 1 1 0 1-1 0-1-1 0-1 0-4-3 0-1 1-2-2-1-1 0-2-4-2-4 0-1 0-1zM487 3078l-2 2 3 3-4-3 3 7-5 1-3 8-7-11-8-2 6 11-6 2-3-5-3 4 4 6-7 4-4-4-2 5 10 1 2 3-18 3 4 3-3 3 4 1 0 6 9 7-1-9 11-3 9-14 10-2 11-15z","전남광주 목포시":"M612 3907l1-16-4-8-13-4-2-17-19-6-20 7-1 8-3-1 2 1-21 24 5 1-4 4-2-4-6 8 12 7 3 8 10 2 8-9-2 7 20-7-2-5 12 1 12-7 4 8z","전남광주 여수시":"M1290 4643l-5-6 2 8-7-4 0 4-5-3-4 5 6 2-1 16 6 2 5 19 18 1 5 7 1-9-7 1-9-5 0-10-7-3-3-17zM1259 4453l-4-4-6 5-4-2 2 8-5 5-4-2-6 24 10-2 1-4 4 5 11 2-1-7-6-3 10-5-4-7 4-5-4-3zM1697 4249l2-10-8 4 2 13-10 14 12-1-9 5-3 8 2 5 7-4 2 7 5 1-2-5 4-3 1-8-4-4 11-23zM1670 4170l-6-5 2-5-5-11-14-2-13 4-11 11-12-1 5 8 7 1 7 7 10-4-5 11 12 6-5 7 10 1 6-3-1 6 11 3 5-4-8 10 21 3 7-9-5-1 1-5-5-6-7 3-9-5 12-2-1-8zM1585 4117l-5-3-4 6-4-1-7 6 0 18 2-13 5 3 1 10 8 4 8-8 1 6 3-1 5-13 6-2 2 3-2 7 2-4 12 1-11-13-7 2 1 4-7-3-4 2-1-8zM1481 4102l12 2 1-6 11-2-1-10-14-4-5 6-5 0-4-5-6 2 4 13 1-4 3 2 4-6 3 2 0 9zM1684 3988l-5-8-20-11-13-3-2 3 15 23-1 10 7 10-9 8-6 13-17 11-4 10-5 3 10 5-11 17 7 7 14 3 10 18 11 0 7 6 5-3 9 5 12-3 3-9-5 1 1-6-12-5 3-4 0-19 7 0-6-14 4-2 0-9 7-6-9 0-1-4 5-3-4 1-2-5-8 0-6-9 5-8-2-8-4-2-7 5-5-10 3-2 6 4-6-8 7-1 1 7 4-8 2 4-4 6 11 3zM1532 3817l12-9-11-7-1 1-2 4-1 2-1 2-3 2-2 0 1 1 3 4-1 0-4-4-13 2-2 0-3-2 0-1-4 0-2 1-4-1-1-1-2 0 0 1-4 2 0 1-5 4 0 1 0 1-1 0 5 11 7 3-1 12-1 0-2 2 0 2-1 3-5 14-9 10-3 12 13 4 6-4 9 3 1 11 10 13-1 4-5-2-3 4 9 3 3 5-2 9 5-1 2-8 3 2 4 10-3 6 6 3-1 4-8-1 1 5-5 1-1 8-7 3-5-4 2 8-9 4-3 7 6-1-3 13 9-8 0 8 7-3 7 10-6-5-12-1 0 6-6 2-1 10 11 7-9 6-1 6 2 5 4-1 5 4 13 24-5-17 11-4 22 9 8 8 0 5 7-3 1 7 7-1-1-7-8-2 6-8-6-2 6 0 2-4-11 1 3-21-13-13 9 3 9-3-13-4-1-4 5-5-12-11 7-1 2-10 3 1-2 5 14 6-2-18 10-20 4-2-2-4 2-6 4-1 0 7 9 4-1 4 8 10 11 5 2 6 26-8 2-10 13 3 4-3 2-4-7-5 4-6 3 2-4-3 2-8-8-14 10-10 1-14 9-2-2-15 6-4-5-1 0-8 5-6 1-19-2-6-8-1-19 2 3 10-12-11-24 3-3-6-20 28-7-8-21 17-7-7 0-6 7 2 1-7-11 2-8-10-3 4-4-4 6-4-6 4-10-17-2-6zM1635 3806l-8-5-13 6-7 8 7 8-2 4 5 3 8-3 6 5 4-6 16 1 4-5-5-13-9-4-1 4z","전남광주 순천시":"M1528 3810l0-1-2-3 3-3-6-18 1-3-2 0 0-1-6 3 0-3-1-15 0-7-7 1-9-6 1-7-9-6 0-2-1-10 9-7-6-9 7-11 7-4-8-14 0-20-17-14-8-16 0-12 4-6-2-11 5-10-3-4 0-1-10-16-13 2-6-4 2-1 0-2-14-21-29-17-9-10-15-9-1 1-3-1-1 2 0 1 0 1-1 2-1 2 4 16-1 2 2 5-1 1 0 6 0 2-1 1-8 8 1 3-5 6 1 1-8 4 0 1-2 4-2 3 0 1 1 2 0 1-6 12-13 5-12-2-7 10 2 7-2 2 0 1-12 9-3-5-13-2-2-4-5-6-8 1-1-5-4 0 0 2-11 6-2-2 1-5-1-8-12-13 0 8-3 0 0-4 0-2-8-7-10-3-1-6 1-5-4-4-8 4-5-3-4 2-1 1-2 4 0 1-1 1 1 4-1 3 2 4 0 2-3 6-4 9 3 3 0 3-1 0 0 16 6 9-2 3 0 1-3 4-1 3-1 4 1 10-1 3 3 10-1 3 1 5-1 2 1 4-8 6 1 4-1 0-1 4 2 3-2 3-1 2 0 1 4 4-4 7 1 0 6 10 6-2 0-1 0-6 0-1-2-3 8-7 9 16-5 5 6 8 0 1 9 3 2 9-1 4 7 5 4 11 3 5-7 3 0 3 0 2-2 4 0 1 0 5-1 2-2 2 1 2 0 1 8 2 7 8 6 2 5-4 1-1 2-3 2 3 8-1 14-12 11-1 8 10 0 1 6 5 1 4 5-5 4-2 1 4-1 1 3 9-1 7 13 3 0 1 10-3 0 1 10 15 0 7 12 5 4-4 4 1 1 1 7 5 1 2 2 2 5 1 7-4 5-10-2 4 3 6 22-9 15 3 5-6-1-9 3-6-3-11 18 1 4-6 6 34 7 4 8-5 1-3 0-2 2-2 1 0 1-12-7-3-5-11 1 0 0-1 0-1 5-4 0-1 4-2 0-1 2 0 1 1 4 1 2-1 4 0 0 1 3 2 2 0 13-2 4 4 1 0-3-4-1-1 2 0 3-2z","전남광주 나주시":"M865 3630l-8-21-6-2-18-20-3 6-16-2-3-4-7 6-9-5-1 4-12 3 0-6-11-4-7 17-19 11-14-8-1-4-8 1 2 6-8 37 6 27-7 13 10 3-5 16 5-1-8 7-8 15-6 1-5-12-6-3-9 6-4 8-10 25 11 30-6 2-11-11-6 3-1 5 16 25 10 9 10 18 8-6 4-17 6-4 0-9-5-3 1-7 5-5 12 5-3-4 1-6 8 2-3-5 4-2 6 7 5-3 5 4-2 3 6-2 4 15 0 8-5-1 3 10 10-2 5 2 1-5 8 0 11 12 0-11 6-1-4-7 0-9-4-1 3-6-11-10-1-7 6-11 6-1 18 6 6 15 8 7-4 11 8 7-1 7 4 3 7-1 8-7 18-2 15 15 1 5 7 2 7 9 6 0 1-5 10 3 16-13 22-7 4-8-6-19 3-13-5-9 10-10 3-10-4-7 6-13 6-3 2-10-8-10-13-7 5-9 6-2 0-11 7-6 0-12 7-4-6-24-5-4-12 8-12-4-10 13-14 3-6 9-9 2-10-10-17 8-5-2-2-9-7 6-2-9z","전남광주 광양시":"M1533 3801l11 4-18-24-4 0 0 1 2 0-1 3 6 18-3 3 2 3 0 1 1-2 1-2 2-4 1-1zM1516 3781l1-3 15-4 13 7 1 6 1-3 5 11 27-4-26 7 12 18 26-19-7-9 8-19 7 1 12 11 4-13 8-4 16-19 17-7 1 4-11 9 4 14 19 1 0-20-6-6-6 2 0-2 5-7 3-8 0-1 1-1 2-2 1 0 1 0 0-1 1-1 3-2 0-1 0-1 2-2 3-3 1-7 1-3 3-9 0-3-2-10-10-12-5-19-1-1-15-6-6-8-3-7-15-8-17-23 0-12 0-2-5-15-26-25-1 0-2 0-4-1-10-13-1-1-3-2 0-1-1-2-1-1-3-2-4 3 0 1 1 1-1 1-4 8 0 1-4 6-2 3-1 3 0 2 0 1-1 4-1 2 3 5 0 1 0 1-1 1 0 1 0 2-1 0 0 3 0 13 0 1-9-2-1 0-7 2-1 2-15 9 0 2 0 1 0 1 0 2-1 3-7 4-15-10-5 10 2 11-4 6 0 12 8 16 17 14 0 20 8 14-7 4-7 11 6 9-9 7 1 10 0 2 9 6-1 7 9 6 7-1 0 7zM1645 3760l1-6-8-6-12 14 0 5-9 4 1 16 26 7-2-2 21 0 0 5-15-3 16 4 1 10 17 5 0-29-15-16-23 0zM1669 3788l0-3 3 4 8-2 0 17-12 0z","전남광주 담양군":"M1056 3566l9-5 13 8 11 2 6 7 6 0 5 6 8-4-1-3 8-7-5-17-8-6-7-28 4-4 13 4 26-14-10-4-10-33-9-16 14-19-6-15 4-20-7-4-7-5-9 0-3-3-2-3-7 0-1 0-7-5 0-1 1-2 2-1 1 0 1-2 1-1 0-1 1-8 0-2 11 3 4-3-2-7 1-4-2-4-1-1 0-1 0-1 1 0 2-4 1-4-6-5-1-7-3-5-4 2-1 2-2 1-8-2 0-2-7-8-3-10 13 1 3-3 0-1-2-4 1-1 0-2 1-3 1-5 1-4 2-5-6-6-6-1 1-1-3-22 1-2 0-1 0-1-1-6 0 1-16 8-12-5 0 1-1 1 1 8 0 1-1 4-2 6-1 2-1 0-2 1-3 1-3 4 0 1-2 6-8 0 4 27-1 0-3 2-1 1-28 2-4-6 2-4-11 3 5 7-1 2 1 6-1 3 0 2 0 1 0 1-2-1 0-1-6-5 0 3 0 1-9 5 0 5-6 6 0 1-1 0-8 4-1 5 0 5-4 3 0 1-2 6 9 16-6 5-15 0 1 7-2 4 1 9-6 7 8 14 0 2 13 26 0 4 8 1 16-11 16 6 3 10 15 17-1 9 12 13-5 10 7 12 3 1 2-6 7 2 3-5 11 0 17 16 0 6-9 3z","전남광주 곡성군":"M1200 3364l-1-1 0 1-1 1-10 4-4 0-4 3-2 1-1 1-5 7-4 3 0 2-1 4-1 1-12 1-2 1 0 2-1 2-7 2 0 1-1 0-9 1-3-1-4-2-4 20 6 15-14 19 9 16 10 33 10 4 3-3 6 4 13 0 33-20 8 10 4 17-10 22 7 8 1 25 5 3 8-4 4 4-1 5 1 6 10 3 8 7 0 2 0 4 3 0 0-8 12 13 1 8-1 5 2 2 11-6 0-2 4 0 1 5 8-1 5 6 2 4 13 2 3 5 12-9 0-1 2-2-2-7 7-10 12 2 13-5 6-12 0-1-1-2 0-1 2-3 2-4 0-1 8-4-1-1 5-6-1-3 8-8 1-1 0-2 0-6 1-1-2-5 1-2-4-16 1-2 1-2 0-1 0-1 1-2-18 0-9-5-4-13 2-10-6-9 1-3 8 3 10-12 6 0 4-4-11-38-7-3 3-20-7-10-17-10-36 17-19-9-23 2-20-21-9-2-8 18-6 1-13-7-4-7 3-6z","전남광주 구례군":"M1359 3398l-3 20 7 3 11 38-4 4-6 0-10 12-8-3-1 3 6 9-2 10 4 13 9 5 18 0 3 1 1-1 15 9 9 10 29 17 14 21 0 2-2 1 6 4 13-2 10 16 0 1 3 4 15 10 7-4 1-3 0-2 0-1 0-1 0-2 15-9 1-2 7-2 1 0 9 2 0-1 0-13 0-3 1 0 0-2 0-1 1-1 0-1 0-1-3-5 1-2 1-4 0-1 0-2 1-3 2-3 4-6 0-1 4-8 1-1-1-1 0-1 4-3-5-8 3-1-4-15 3-18-1-10-5-7 2-8-5-12-11-6-10-23-5-4 0-14-8-10-20-10-2-5-7-2-6-9-18-13-13 0-12-7-14 4-10-3-8 6-8 7-5 15-18 23 0 6z","전남광주 고흥군":"M1435 4236l-19-12-2 7 5 16-7 4 2 3 15-7 12 5-3 6-14-5-1 3 10 11 6-4 8 6 1 6-6 12 4 1 8-3 15-12 9 4 5-8-3-13 2-4-13-6 1-4-14-15 1 9-4 2-2-5-4 8-8-1 5-6zM1224 4205l-14 7-9-6-20 14-12 0-6 7-4 0 0-6-6 1-6-12-9 5 5 1 0 4-8 5-1 5-3 1-4-5-3 3 11 16-5 5-1 7 7 1 1-6 6 0-1 9 7 3 1 5 10 3 3 8 2-9 9-2 2 4 4-2-1-5 5-1 33 6 3-6 5-2 3-18 11-21-4-9zM1425 4156l-10 0-16 24 6 4 6-1 6 6-3 4 5 1 0 4-14 9 6 5 3 9 8-1-2-4 8-3 12 3 3-6 1 5 3 1 11-8-13-16-3-1-2 4-4-5-6 1-5-4-1 5-6-6 8-4 7 3-4-8-10-3 2-4 10 0 4-6-4-8zM1296 4033l-17 0-6-8 7-21-5-3 1-7-3-5 3-7-5-1-5 7-5-4-9 4-3 10-6 2 0 8-3-1 5 10-8 3-4 25-23 7-3-3-1 6-17 18-1 17-4 7 3 9-9 3-7-3-2-6-5 10 2 6-9 6 2 4-6 1-12 13-1 13 7 6 2 13 18 7 4 0 0-5 13 0 4 7 5-12 13-1 11 15 3 0-2-9 4 1 5-10 4 9 7 1-1 7 7 0 1 3 6 0-5 0 0-7 9 1 23 24-4 2 3 4-7-1-5 9 7 5 4-3 9 9 7 1-3 8 6-2-2 7 6-4 5 8-9 0 0 4 6 0 8 8 4-4 1 4 8-4 1-9-18-8 5-7 7 6 4-4-10-9 13-4-1-7 4 5 3-1 0 6 4-12 4-2 10 12 6-8 2 6 2-3 3 2 4-6-12-15 7-1 3-5 4 5 9-1 2-6-3-3 8-6 9 9 5-2-7-4 7-2-4-1-2-8 4-8 6 0-8-5 10-7-4-3-6 3 4-7-9 5-2-2 4-4-11 1-10-4 10-19-8 3-4-5 1-6 13-3 7 7 11-6 0 6 9 6 10-7-3-4 4-4 3 1 0 10 11 7 0-4 4-1 5 5-1-4 9-12 9-3-2-12-7-10 0-17-18-3-10-5-3-7 4-2 5 8 3 0 3-8 11 7-1-7-12-5-3-11-5 3-6-6-10 6 3-10-7-5-9 3-2-3 6-3-4 0-5-11-16-10-1-2 5-1-14-7-1-7 3-1-11-8-5-15 6-9 13-6 5-10-8-9-6 1 1-9 6 0-3-6-4-2 1-5-6-8-6-3-6-9-6 1-3-9-10-3-11 6-7 11-22 0-9 17-11 7-14-3-1 12-6 8 0 10 10 12 0 6 9 10 7-10 5 4-1 4 7-2 5 5 9-19 19-2 5 37 8-1 1 6-10 4-4 17-7 8 1 11-4 6z","전남광주 보성군":"M1190 3722l-2 5-22 10-15-5 0 4-9 6 1 6-13 14-8 2-6 10-2 21 7 32-21 12-2 14-19 9-2 1-1 0 0 1-2 2 0 10-1 1-3 1-3 0-1 3 0 13-1 2-3 16 7 14-2 1-1 1-5 0 1 18 2 2 1 5-1 0-2 5-1 2 0 3-1 2-1 1-4 0-1 2-8 7-1 1-2 0-3 6-1 1-3 4-2 3-1 0-1 0-3-1-2 2-1 1 0 1 3 7 0 1 2 4 3 8-1 0 0 1-1 1 21 5 11-2 8 12 0 1 1 7 10 9 0 1 3 8-1 1 0 1 0 1 1 6 14-16 3-12 13-2 19-12 6-16 8-8 9-1 7 9 27 1 6-3 17-24 5-12-2-7 16-20 9-2 0-10 6-8 1-12 14 3 11-7 9-17 22 0 7-11 11-6 10 3 3 9 6-1 6 9 6 3 6 8-1 5 4 2 4 0 0-7 14-6 5-6 7-3-1-3-6 4-15-6-7 2-7-12-13-4-11-8 12 4 13-1 10 11 17-4-1-5-9-8-5-2-4 4-12-5 0-7-10-15 0-1-10 3 0-1-13-3 1-7-3-9 1-1-1-4-4 2-5 5-1-4-6-5 0-1-8-10-11 1-14 12-8 1-2-3-2 3-1 1-5 4-6-2-7-8-8-2 0-1-1-2 2-2 1-2 0-5 0-1 2-4 0-2 0-3 7-3-3-5-4-11-7-5 1-4-2-9-9-3 0-1-6-8 5-5-9-16-8 7 2 3 0 1 0 6 0 1-6 2-6-10-1 0z","전남광주 화순군":"M984 3608l-12 11-10 3 6 24-7 4 0 12-7 6 0 11-6 2-5 9 13 7 8 10-2 10-6 3-6 13 4 7-3 10-10 10 5 9-3 13 6 19-4 8-22 7-16 13 4 3 23-1 8-4 7-1 0-1 7-2 12 4 8 15-3 1 0 2 0 1 0 2 0 4 12 3 2 4-2 4 15 10 0 2 4 1 5-4 0-1-2-7 1-4 10 0 6-9-1 0 9-2 1 3 0 1 9 10 6 0 0-1 8-3 23 3 19-9 2-14 21-12-7-32 2-21 6-10 8-2 13-14-1-6 9-6 0-4 15 5 22-10 2-5 4-7-4-4 0-1 1-2 2-3-2-3 1-4 1 0-1-4 8-6-1-4 1-2-1-5 1-3-3-10 1-3-1-10 1-4 1-3 3-4 0-1 2-3-6-9 0-16 1 0 0-3-3-3 4-9 3-6 0-2-2-4 1-3-1-4 1-1 0-1 2-4 1-1 4-2-1-25-7-8 10-22-4-17-8-10-33 20-13 0-6-4-3 3-26 14-13-4-4 4 7 28 8 6 5 17-8 7 1 3-8 4-5-6-6 0-6-7-11-2-13-8-9 5 2 8-6 5-3 7-11 8 2 11-21 8-9 14-16-1z","전남광주 장흥군":"M1079 3862l-23-3-8 3 0 1-6 0-9-10 0-1-1-3-9 2 1 0-6 9-10 0-1 4 2 7 0 1-5 4-4-1 0-2-15-10 2-4-2-4-12-3 0-4 0-2 0-1 0-2 3-1-8-15-12-4-7 2 0 1-7 1-8 4 1 6-2 3 0 5-2 4 0 1-8 10-18 6 0 1-12 8-1 2-1 4 0 1-1 1-1 3-1 10-1 1 0 2-5 7 2 7 0 5 0 1 5 4 8-3 4 7 0 1-2 4 12 28 10 9-1 1 8 7-1 2-1 4 1 5 0 3 5 14-1 3 3 6-2 4 10 12 0 5 0 1-1 2 0 2 6 8-1 3-1 0 0 2 3 2-4 4 8 15-4 6-13-4-6 3-1 1-1 2 4 5 0 2 2 9 0 2 10 5 0 1-1 1-1 2 3 8 4 3 2 3 1 1-2 3 3 8-1 1 0 1-1 1 0 1-1 1 2 10 3 2 1 5-4 3-2 1-2 3-1 0-6 7-5 1-2 7-1 2-1 0-1 0-2 3 0 2-1 1-5 0 0 1-1 0-1 1 8 16 0 1 0 7 1 7 0 1 0 1 1 2 1 1 0 1 0 1 0 4 0 1-4 12-1 1-2 3 16 18 3-5 5 3 8 14 2-11-7-16-6-6 16-1 28 3 3 6 8 0 6-10-7-19 5-7 10 15 5 0 4-10 6 3 1 5 2-1-1-17-11-9 5-1-5 0 3-11 6-1 8-30 3 0-2-7 2-15 7 0 5 7 3-15-8 4-15-8 11-9 0-11 6-4-2-6 9-4-12-7 0-8-21 0-9-8 9 6 13-3 24 3 11-3 9-8 6 1-1-6 0-1 0-1 1-1-3-8 0-1-10-9-1-7 0-1-8-12-11 2-21-5 1-1 0-1 1 0-3-8-2-4 0-1-3-7 0-1 1-1 2-2 3 1 1 0 1 0 2-3 3-4 1-1 3-6 2 0 1-1 8-7 1-2 4 0 1-1 1-2 0-3 1-2 2-5 1 0-1-5-2-2-1-18 5 0 1-1 2-1-7-14 3-16 1-2 0-13 1-3 3 0 3-1 1-1 0-10 2-2 0-1 1 0 2-1z","전남광주 강진군":"M884 3919l-9 0-2-5-10 1-6 14-5 2-10 12-24-3-8-7-10 12-9 1-9 14-2 0-8 8 6 8 4 1 8 2 2 8-8 6 3 5-2 8 0 1-2 2 6 6 4-3 19 6-6 9 2 11-5 0-2 4 4 8-12 18 9 4 6-2-7 7-4 16-12 9-1 6 19 28-9 19-14 6 16 14-5 9 1 5 6 0-3 7-3 33 7 3 21-3 15 15 11-16 2 3 3-4-4 0-9-13 12-6 5 1-1-4 6-4-3-4-3-23 9-1-4-6 3-21-2-9 3-23 4-6-1-12 5-9 2 15-3 3 9 9-3 9 7 9-3 7 3 14-6 34 4 4-1 13 6 16-9 4-1 8 5 1-3 6 3-6 12-2-1 13 8 6 11 2 7-5 4 5 2-4 2-3 1-1 4-12 0-1 0-4 0-1 0-1-1-1-1-2 0-1 0-1-1-7 0-7 0-1-8-16 1-1 1 0 0-1 5 0 1-1 0-2 2-3 1 0 1 0 1-2 2-7 5-1 6-7 1 0 2-3 2-1 4-3-1-5-3-2-2-10 1-1 0-1 1-1 0-1 1-1-3-8 2-3-1-1-2-3-4-3-3-8 1-2 1-1 0-1-10-5 0-2-2-9 0-2-4-5 1-2 1-1 6-3 13 4 4-6-8-15 4-4-3-2 0-2 1 0 1-3-6-8 0-2 1-2 0-1 0-5-10-12 2-4-3-6 1-3-5-14 0-3-1-5 1-4 1-2-8-7 1-1-10-9-12-28 2-4 0-1-4-7-8 3z","전남광주 해남군":"M783 4009l-16 1-3 5-2 1-5 10-5-3-4-2-2-1-18-4-25 6-7 11-7 6-3-3-5 6-65-51-61-17-14 20-1 7-12 5-6-6 1-10-14-11-2-15 5 0-2-4-12-11-3 5-5-2 3-5-10-9-10 4-9 31 5 9-5 1-3 14-5 0-2-5-3 7 2 17-5 5 4 6-4 9 6 6-2 5 7 5-1 5-6-2 0 4 14 11 6 0 4-6 3 7-3 2 0 6-8-1 3 4-3 6-8-3-9 3 4 3 13-3 6 7-6 10 9 3 3-9 4 11 10 2-7 11 5 0-3 3 6 6 17-5 13 6 3-3 7 10 16-2 1 9 4 2-9 12 7 7 13-7 0-8 12 0-2-11 4 4 7-1 6 5-2 6 4 5-3 4 7-4 14 7-14 5-1 5 12-1 11 16-12 5 2 5 5 0-4 7 5 5-1 3-7 0 0 5 6 7 7 2-3 11 7 7-7 2-3-6-7 6 17 21 4 1 2-8 11 2 7-9 6 7-5 7 7 13-9 9-15-3 4 3-2 9 4 2 2 8-20 1 7 2-6 5 6 2-4 3 9 8-9 0 4 6-4 4-6-8-3 1 5 13 5-1-1 2 12-12 6 3 3-8 15 4 2 19-6 3 6-2 3 7-4 10-7 5 5 6-2 8 4 12 5-1 3-8 11-1 11-19 22 2 9 7 7-2-4-4 3-12-4-4 8-8-6-6 15-10 0-20-5 0-3-7 9-7-5-9 5-4 5 4 5-10 11 3-3-3 3-1-2-5 5-6 4 4 6-7 10 11 2-5-5-6 6 0 14-13 3 1 14-6 5 2 8-13-15-15-21 3-7-3 3-33 3-7-6 0-1-5 5-9-16-14 14-6 9-19-19-28 1-6 12-9 4-16 7-7-6 2-9-4 12-18-4-8 2-4 5 0-2-11 6-9-19-6-4 3z","전남광주 영암군":"M602 3909l3 9-55 13-1 9-7 6 7-4 0 5-12 2 3 2-3 0-4 7 23 11-1 5 7-9 0-5 6 2 0 7-5-2 2 1 19 4-3-9 4-7 5 1-1 4 8 1 8-6 0 6 3 1-3 4 6 5 6-9 11-2-12 30 65 51 5-6 3 3 7-6 7-11 25-6 18 4 2 1 4 2 5 3 5-10 2-1 3-5 16-1 2-2 0-1 2-8-3-5 8-6-2-8-8-2-4-1-6-8 8-8 2 0 9-14 9-1 10-12 8 7 24 3 10-12 5-2 6-14 10-1 2 5 9 0 0-1 0-5-2-7 5-7 0-2 1-1 1-10 1-3 1-1 0-1 1-4 1-2 12-8 0-1 18-6 8-10 0-1 2-4 0-5 2-3-1-6-23 1-4-3-10-3-1 5-6 0-7-9-7-2-1-5-15-15-18 2-8 7-7 1-4-3 1-7-8-7 4-11-8-7-6-15-18-6-6 1-6 11 1 7 11 10-3 6 4 1 0 9 4 7-6 1 0 11-11-12-8 0-1 5-5-2-10 2-3-10 5 1 0-8-4-15-6 2 2-3-5-4-5 3-6-7-4 2 3 5-8-2-1 6 3 4-12-5-5 5-1 7 5 3 0 9-6 4-4 17-8 6-11 55-20 18 1 8-7 16 0 1-16 1-19-20-8-3z","전남광주 무안군":"M612 3907l8 3 19 20 16-1 0-1 7-16-1-8 20-18 11-55-10-18-10-9-16-25 1-5 6-3 11 11 6-2-11-30 10-25-13-8-6 0-5-7-10 4-7-15 8-4 0-10-14-5-2-7-7 6-5-4-2-17 13-21-18-11-4 2-7 14-19 14-2 5 8 12-19 0-4-5 2-10-9-1 10-7-3-3 8-9-10-14-5 11-5-2 6-19-9 4 2 4-10 16-4-3 1-13-3-1-2 4-8-4-2 4-3-2-2-9 7-1 2-13-8 8-10-3 4-8-5-6 9-11 5-19-1-21-9 11-7-1 4 8-8 15-10-1-1-10-23 2-5-14-1 5-7 0-5 5 2 5-6 2-7 22 14 7 2 8-4 2-1-8-7 5 1 3 0 3-1 2 0 1-2 2 0 1-1 2 1 7 12 10 2 8-1 4 13 0 7-8 13 15-5 5 7-3 8-10-11-7 12-9-4-5 4-2 0-9 9-2 5 1 9 17-4 8-6 1 14 6 3 3-4 6 4 8 13-8 10-1 7 14 0 10-47 31 2 2 5-6 14 4 0 9-5 1-7 11-12 5-12-21-7 3-8 19 10 10 2 7 9 6-9 9-3 0 1 6 3 1 7-5 2 3 3-2 3 15 17-1 2-5 12 2-1-13 5-8-6-2 6-15-4-5-6-1-1-5 9-6-4-7 1-11 6-6 0 8 5 3-1 17 12 6-5 18 3 11 6 1-8 7 13 17-4 11-7 0 2 5-6 17 5-5 7 3-5 11 14 25 19 6 2 17 13 4 4 8z","전남광주 함평군":"M769 3508l0-1-1 0-1 0 1-1 0-1 0-2-1-1-1-1-5-8-1 0-2-1-4-3-3-3-1 0 0-1-1-1 0-1-1-2-1 0-1-1-1 0-1 0-1-1-5-5-1-1 0-1 0-1-4-3-2-1-1-1-1-1-1 0-1-1-7 4-1 1-1 1 0 1 1 6-1 1 0 1 0 1 0 2 0 1 1 0 0 1 0 2-1 2-1 1-1 1 0 1-1 1 0 3-2 3-1 2-1 4-11-3-4 2 2 6-14 4-9 3 0 1-18-4-1 0-10 4-6-3 0-1-4-5-9-2-7 7-13 0-4 4 0 1 1 0 0 1-11 8-12-13-10 0 1 3-5 5-8-2-18 14 0 2 4 7 6-2 5 17 6 8 5-3 15 30 34 5-4 12-18 4 17 12 18 11-13 21 2 17 5 4 7-6 2 7 14 5 0 10-8 4 7 15 10-4 5 7 6 0 13 8 4-8 9-6 6 3 5 12 6-1 8-15 8-7-5 1 5-16-10-3 7-13-6-27 8-37-2-6 8-1 1 4 14 8 19-11 7-17-3-6 1-23-6-3 6-6 1-12 13-5 1-3-15-19z","전남광주 영광군":"M605 3272l-9-2-9 4-3-4-3 3-8-6 8 7-11 9 3 4-6 9 7-1-8 9 5 3 2 17 6 2 10 15 12 1 3 9-4-8-12-1-6-7-14 2 0-6-5 0-15 41-1 22-6 12-4 2 0 5 5 3-15 1-2-3-9 0-8 6-4 9 6 3 12-6-20 11 5 19-6-1-7-8-3 2-9 28 2 12 12 1 1-7-1 9 5 4 12-1 3-2-1-6 3-1-3 23 13-5 0-6 18-10 2 3-8 11 3 8-15 6 5 7-1 8 9 5 0-2 18-14 8 2 5-5-1-3 10 0 12 13 11-8 0-1-1 0 0-1 4-4 13 0 7-7 9 2 4 5 0 1 6 3 10-4 1 0 18 4 0-1 9-3 14-4-2-6 4-2 11 3 1-4 1-2 2-3 0-3 1-1 0-1 1-1 1-1 1-2 0-2 0-1-1 0 0-1 0-2 0-1 0-1 1-1-1-6 0-1 1-1 1-1-2-3-5-4 3-7-2-12 10-10 9-2 5-9 2-15-4-6 5-5 11 3 6-7 4-11-14-1-18-15-5 6-12 1-2 12 7-1-4 17-10-9-17-4-15 7-7-8-3-10-5-2 5-21-6-14-16 12 3-23-16-13 11-9 1-16-13-18-6 4zM260 3337l-1 7-10-3-2 3-8-1 7 8-1-3 4-4 12 9-1 2-11 0 3 5 6-1 1 4-6 5 6-4 8 1 8-11z","전남광주 장성군":"M952 3448l-13-26 0-2-8-14 6-7-1-9 2-4-1-7 15 0 6-5-9-16 2-6 0-1 4-3 0-5 1-5 8-4 1 0 0-1 6-6 0-5 9-5 0-1 0-3 6 5 0 1 2 1 0-1 0-1 0-2 1-3-1-6 1-2-5-7-2-14-7 1 0-5-4-1 1-9-6-3 6-8-29-21-14-4-9 4 3-16-10-2-7-7-7 3 0 15-18 1-8-3-7 3-8 2-12 15-6-2-3 4 12 13 2 19-15 14-11 3 6 5 2 12-5 12-5 6-12 0-5 15-6-1-5 7-15-7-11 23-7 1 0 7-4 11-6 7-11-3-5 5 4 6-2 15-5 9-9 2-10 10 2 12-3 7 5 4 2 3 7-4 1 1 1 0 1 1 1 1 2 1 4 3 0 1 0 1 1 1 5 5 1 1 1 0 1 0 1 1 1 0 1 2 0 1 1 1 0 1 1 0 3 3 4 3 2 1 1 0 5 8 1 1 1 1 0 2 0 1-1 1 1 0 1 0 0 1 0-1 3-1 2 2 9-2 2 0 1 1 0 2 2 0 1-2 1-11 5-8 2-3 1 0 1 0 0 1 1 1 9 5 3-1 7-3 1 0 2-1 1-2 0-1-1-6 2-4 2-4 0-1 1-3 1-1 1-1 2-8 1-1 1-2 1-1 1-1 1-1 1-2 0-1 9 0 1-2 0-1 9-3 2 6-1 3-1 2 0 1-5 9-1 1 28 13 6 4 7 0 1 2 3-3 1-1 12-5 0-5 8 3 0-1 1 0 3-2 0-1 3-4 1 0 1 0 1 0 0 1 5-2 1-1 2 0 2-1 1-1 0-1 0-1 0-1 1-1 1-1 1 0 2 0 1 0 1 0 1-1 6-4z","전남광주 완도군":"M686 4523l-9-5-28 22 4 7-4 5 4 3-4 6 8 10-2 7 6-4 6 4 13-4 17-9 1-9 9-1-2-4 5-3-1-5 7 0 2-5 4 1 8 15-1-15 10 12 4-6 0-10-9 3-10-6-11-2-6 2-3 7-2-9-12 2 0-6zM770 4502l-6 0 1 5-4 6-8-1 7 4-5 4 13 10-19 24 4 4-2 4 5 7 1 9 5-8 4 0 3 12-2 3 6 0 2 4 7-10-2-6 5-4-3-12 2-2 7 6 2-10-3-2-7 3-2-14-8-2-2-8 19-4 5-6-14-12zM961 4483l-6 1 0 3-6 0-4 9-11 5 3 4-7 9 4 8-3-1-5 5 3 5 3-4 4 2-9 8 6 12 7-15 5 0 8 11 0 5 11-5 8 0 3 4 8-7 5-17-3-10 6-5-3-1-13 8 3-12-7-7 7-4-1-7-11 1zM700 4466l-12 1 4 2 3-2 0 7 5 3-2 5-7 0-1 6 2 2 1-5 5 3-4 6-5 0 4 3-2 8-8 2 2 4 11 0-1 10 21 6 3 0-6-8 3-10 9 0-1 8 13 2 3-2-4-9-7-8 6 4 9-4 2-6-14-13 0-5-10-3-5 4-8-5-4 6-7-8zM1042 4364l-9-5-9 4-9 10 2 18 5-2 5 10 4-5 12 1-2-3 2-4 9-2 1-8 9-2-2-6-8-8-5 0 0 4-2-4zM919 4388l-2 6 5 7 11-12 8-3-3-6 3-2 7 8-2 4 8-1 3-12-5-3 1-4 7-5 4 4 4-11-6-2-9 8-4-12-8-2-6 6-2-7-7 7-10-15-13 11 1 9-4 3-11 2-12-12-7 14-13-6-8 3 23 7 11 13 9-11 19 0zM1073 4360l2 2-3 4 4 2 7-9 7 0 2 4-2 8-11 4 4 17 0-9 7-8 4 2 1-7 10-4 6 2 1-5-13-4 5-6 15 4 6 7 6-2-15-13 2-6-8-1 0-4-25 11-2-12 2-5-10-7-2-6-1 9-12-5-1 4 4 4-8 2 3 3-3 7-17-3 17 11 4-7 6 3 10 9zM802 4302l-6-4-12 1 0 5-5-3-6 5-8 0-7 12 5 15-3 5 6 28-3 6 6-3 0 4 4-1 9 5 1 7 5 0 5 9-3 3 13 12 6-5 12 0 12 10 5 0-5-14 2-4 11 13 10-1 14 5-13-12 8-11-3-6-11 1-5-5 2-5-12-17 3-1-6-7-2-11 3-6-4-12-12-8-3-6zM1003 4307l7-11-7-9 0 10-10 12-8-4-7 3-3-10-7 4-3-6-2 8-9-11-4 8-5-3 2-5-6-4-4 4 9 9-7 25 5 5 15 3 1 6 4-1 10 7 1-5 7 2 6-5-1-5 5-4 7 4 8-2 0-9-10-7 5-2zM914 4263l2-7-13 5-2 5-23 1-19 24 3 10-8 5-7 14 6-3 18 1-10 18 1 7 10 4-3-4 4-6-1-6 10-13 9-4 12 4 4-5 5 9 3-6 11-6 6-3 9 3-2-6-4-1-1-11-7 1 4-6-3-5-8 7-13-8 3-4 13 2 1-10-5-3-4 3zM1084 4240l-17 5 10 5 2 26 8 9 4-2-3-9 3-4 8 4-3 8 3 16 4-4-1-10 2 4 4-5-6-4 8-3-1-5-9-24-7-5 4 5-6 2z","전남광주 진도군":"M276 4384l-3-3-7 2 4 4-4 3-5-2 7 8-5 5-3-3-5 6 0 4 8-2-2 8 8 3 4-3 5 4 3-2 6 10 2-4-5-9 7 2 3-4-2 11 5 4 8-11 14 10-7-24 1-12-27 7zM264 4357l-5 6-7-2 1 5-14-5 0 14 18 3 4-9 8 6 3-5 8 6-7-1 0 3 11-2 6 4-5-12zM289 4207l-3-5-4 2 1 4-5 0-5 12-5-3 8 13-5 9 6 2 8-8 0-5 14-9-9-2 0-5 5-3zM446 4116l-2-5-10 5 6 3-4 5 0 11 3-4 6 6-12 26-7 1-2-5 0 11-5-3-6 6 9 11-9-1-11 7 2 5 2-2 4 5-3 6-13 0 5-15-3-3-14 19-1 10-10 3-12 7-4 6-19 9 10 17-9-6-17 13 3 5-6 5 4 4-3-1-4 4 8 17 8 7 5 14 9 3 6-7 8 0-1 7-7 4 3 5-6 3 5 2-5 5 9 2 4-2 0-7 7 0 1 4 4-3 2 1-6 7 14 4 6-6-1 10 6-8 22-3-4-8-9 0 3-3 14 4 9-7 4 5 3-1 6-9 4 1 3-3 10 3-1-6-5-3 4-10 9 1 0 5 8-3 5 3-7 3 1 8-4 8 7 8 3-10 8 4 5-4-2-7 3-1-2-4-3 4-6-3 7-4-2-6-4 4-6-3 6-3-4-6 0-6 5 0 1 5 5 2-2-12 9 14-3-16 7-3 0-6 4 4-2 5 4 1-4 3 5 6-7 1 8 11-1-5 8-4-2-11 5-1 9-18 10-10-6-14 10-7 1-7-9-2-2-8 14-4 3 7 5-3-10-15 0-5 8-3-4-8-8-3-5-10-9-3 3-4-7-6-1-4-6-1 2-9-10 5-1 7-9-4-11-13 7-6-5-8-10-1 0-6-10 0 0-6-15-1-2-2z","전남광주 신안군":"M442 3603l-9-4-4 2-11-8-7 4-4-3-11-7-10 9-4-2-11 7-2 9 7 7-5 11 1 5 6-5 3 8 6-3 2 9 14-5 8 9 0-2 11-2 8 5 2 9-6 6 3 12-3 6 9 2 4-9 5 15 5-1 15-21-1-4-8-4-2-12 1-4-2-8-12-10-1-7 1-2 0-1 2-2 0-1 1-2 0-3zM289 4072l-7 0-2 18 10-2 5 4 7 24 10 0-12 12-6 13-17-6-10 4-3 8 6 1 3-6 8 3 4-2 6 2-3 3 3 3-12 3 2 5-3 3-12-6-3 7 4 6 8-3 1 3 11 1 6-5 0-5 3 3 8-3 8-6-3-10 13 1 0 3 2-6-8-11 4-5 4 0-2-6 5 1-2-4 7-6-10-8 3-8-2-3-9 0-12-18zM126 4070l-7 0-1 4-20 12-8-8-6-1-1 3 11 5-4 2 2 3 7-2 4 3-3 6-10 0 0 6 6 4 6-8 12 4 16-7-2-15-4 0 4-4zM256 4064l-6 5 6 13-5 10 4 6-4 6 7-4 6 8-10 7 6 11-3 2 1 8 8-1 3-7 6 0 1 4 7-3 4 3 7-15-7-20-8 1-10-9 4-7 1-12zM371 4031l-8-3-13 14-3-2-2 8-8-1-3 7-3-3 0 4 9 3 2-4 7 4-8 13 5 8-5 6 6 2 6-6 11-1 2-4 7-4 9 6 6-8 16-5 0-7-12 4 2-4-5-2 4-8-5-6-5 2 0-8-4 2zM218 3974l-7-11-11 15-1 7-25 4-1 14 0 11 4-2-2 10 5-1-2 8 3 1 2-9 5 0 5 14 13-8-1 14 9 3 11-7 0-9 7-2 0-5 16-6 5-16-11-2-7-8 0-8-7-3-3 6zM360 3999l23 0 3-5-2-10 6-8-6-18-7-5 5-6-4 1-10-6-10 6-7-4-8-15-16 4-13-8 0 8-6 4-2-5-8 2-4-3 2 4 8 1 4 13-9 9 0 7 9 15-6 11 5 3 2-10 12-5 10-1 0 4 6 3 5-9 11-5 4 2-3 6 9 7zM237 3893l-2 3-14 2-8 15-10-2 1 5-12 7-22 1-3-6-6 2-2 5 4 3-10 5 7 7-6 1 0 7 4 4-4 1-4 7 3 7 5 1-2 4 7 0 3 7 10 4 15-3 4-6-2-6 2 4 1-6 6 0-16-20 5 6 2-7 8-2 6 3-2-13 7 5-4 6 3 9 5-12 8 5 6-7 11-1 0-12-11-1 9-6 4-8zM370 3878l-5 11-5-1-2 6 3 8-19 0-4 5-21 4-6-4-3 5 13 4 7 6 17-2 6 16 5 3 3-4 6 3 9-3 0-14-5-3 1-6 3-3 4 2 4 12 2-8-6-4 4-5-3-4-9 1-4-4 1-9 6-6zM336 3818l-6 3 1 14 8 7-4 7-6 1-20-9-7 8-12 3 17 29-11 6-7-9-6 0-2-6-4 2 3 11 14 6 9 15 3-4-6-15 7-6 7 2 6 11-4 4 2 5 20-3 3-13-6-13 4-8 3-2 14 9-1-9 8-7-2-6-10-4-2-7 20-1-2-8-6-3-4-9-4 6-5-1 0-5zM480 3850l6-4 8 1 3 7 4-4 11 2 2 8 6-2 1 7-7 1-1 7-7 5 18 8 15-10-2-7 6-2-1-6-5 3 5-7-2-12-5-1-5-8-26 3-8-6 9-6-10-5 3-5 10 4-3-13 8 5 1-6 7-1 3 7 1-12-8-3-4-7-9-3-5 6-4-2-8-6 2-6-7-2-14 12 12 9 7 14-9 6-9-6-1 24-5-1-3-9-4 13-4 2-15-1-7-6-6 15 30 10 11-16 12 1zM443 3759l-8 8-9-4-7 13 3 8 9 6 10-7 7 3-3-6 2-13-7-2zM293 3767l-5-6 4 18-6 9-11 1 0-8-5-1 2 5-4 6-8 2-7-5 2 3-6 11-7 11-4 0-4 10-17 1-1 4 9-2 3 6-4 4 17-1 8 6 13-13-4 10 10 4 8 14 4-1-2-3 4-7 16-3-1-6 13 0-4-17 5 5 8-1-1-7 4-5-7-1-5-6 12-14-12-2-1-4 7-5-12 0 2-10-3-3-6-3zM463 3731l-9 1 2 4-6 2 1 5 3 5 7-5 4 9 9 6-4 7 11 1 3-5-9-24zM401 3779l2-9 7 2-5-9 7-5-4-5 1-9 4 3 2-2 1-30-3 4-3-4-2 1-1 3 6 1-10 9 0 7-3 0 9 8-2 9-8-3-5 4 11 7-5 5 3 2-2 5-4-4zM445 3694l-4 0 5 7-2 17-5 7 9 2 12-3-2-10 2-8-4 0-3-12zM374 3737l13-12-1-22-10-7-3-6 3-11-5 3-4-5-13 1-5-5-1 4-3-3-3 8-7 0-1 9-6 4-5-3-2 5 7 6 11 0 2-4 8-1 10 13-3 2-5-4 1 25-10 19 9-2 7-7 0-13 15-3 4 4zM359 3641l-3 4-3-3-7 10 6 1-1 5 7 2 4 6 15 0 2 10 1-3 9 0 2 6 7 2-2 12 4-5-1-16 5-11-6-5-6 2-4-10-12-4-12 1zM287 3625l-1 7-13-3 0 6 4-2 5 5 6-2 3 3-2 4 4 2-2-13 13-2-2 10 22 12 1-9 12-4-7-9 11-7-16-11 17 7-3-4 2-7-5-5 1-19 5-19 14-1 5-8 13-2-13 0-4 5-4-3-16 3-3-2-2 9-25 26-8 5-17 0 5 7-11 11z","경북 포항시":"M2987 2661l8 3-8-3-13 11-7-22-3 0 3-2 5 4-4-4 4-11 11 0 4-7 8-2 6-3 0-12 7-9 1 2 2-7 1 4 6 0 0-14-7-1 7 0-11-2-23-20-2-8 4-23-6-16-9-5-7-11 0-10 7-3 4-7-5-13 5-10-11-15 2-13-17-5-12 6-19-5-10 4-13-17-2-12 11-13-1-14-10-9-8 5-6-3-1 10-8-3-4 2-11 4-10 13-2 5 4 4-6 8 5 11-16 10-7 22-22 20-4-7-15-7-12-23-9 0-12-5-3 2-8-9-3 2-7-5-8 6-9 0-6 5 1 6 7 8 11 2 5 15-13 8-1 7-6-4-12 2-5 9 0 10-6 7-2 13-23 4-6 4-1 7 45 12 2 6 13 7 1 8-4 5 11 16 5 2 1-6 14-4 6 8-10 10 1 7 15 18 12-2 6 7 2 13 11 6 11 0 9 7 0 16 4 4 13-13 22-3 11-8 8-23 2 2 21-6 8 9 0 7-4 4 2 12-5 20 14 16 3 14-5 2 10 0-2 14 10 21 4 2-2 12 12 15-2 4 6 11-3 15 3 8 5 5 6-3 2 4 8 0 0 10-6 4 4 8 9 4 6-4 10 2 2 6 10-1 3-13 9-7 0-6 4 0 9 5 12 31 23-5 15 13 7 2 7-4 8-21 6-5-1-4-11-2 1-8 7-2-3-12 7-4-13-20 1-9 3-4 6 1 4-12 9-9 3-8-2-3 5-4-2-11 6-5-3 1-2-4 3-4 3 1-2 3 8-3-1-7 15-20-6-8 4-3-4-6 5-12-12-23 1-9-7 0-5-8-6 1-12 27-6 0-8 15-9 6-1 11-36 23-2 10-4 1-23-8-4-6 5-4-8 5 7-6 1-11-1 9-4 0-1-4-3 5-2-4-3 7-2-2 2-3-3 1-6-5 10-11 20 2-1-3z","경북 경주시":"M3026 3049l3-14 9-2 0-10 6-3 3-13-2-11 5-4-1-4 3 5-3-10 6-13-2-13 9-10-3-5 5-14-4-16 7-5-1-7 5-3-2-4 7 1-2-18 9-14-3-4-7 4-7-2-15-13-23 5-12-31-9-5-4 0 0 6-9 7-3 13-10 1-2-6-10-2-6 4-9-4-4-8 6-4 0-10-8 0-2-4-6 3-5-5-3-8 3-15-6-11 2-4-12-15 2-12-4-2-10-21 2-14-10 0 5-2-3-14-14-16 5-20-2-12 4-4 0-7-8-9-21 6-2-2-8 23-11 8-22 3-13 13-4-4 0-16-9-7-11 0-14 21 6 9 2 15-14 5-9-9-4 8 6 21-1 23 10 14 6 15-2 5-15 11-5-13-9-9-13 1-3-4-11 1-8 21-22 15-1 14 5 20-11 14-3 11 0 7-20 39 6 22-6 5-12 1 1 4-5 13 4 5-2 13 20 20 5 22 15 6 12-6-2 20 10 24 18 6 5 5 4-3-11-19 0-9 5-6-3-5 6-11 11-10 26-5 4-6 7 1 1-8 7-4 11 10 13-1 4-8 14 9 8-6 21 17 18 3 5 10-6 31 4 5 18 3 11 8 7-13 5-4 14 2 5-11 4 0 11-9 9 0 7 10 11-1 1 0 1 1 9 1 3 5 5-1 15 8 1 0 14 4 0 1z","경북 김천시":"M1756 2678l1 0-1 5-1 0 0 1 0 1 3 13 0 1-1 0-1 4 3 3 1 0 11 9-1 0 0 1-3 4 1 1 3 1 1 6 6 17 6 6 0 1-4 7-1 1-4 2-1 0-1 2-1 2-6 2-4 2 1 13 2 6-1 0-1 1-2 7 0 4 2 6 7 6 22-6-1 0 0 1-1 2 4 8 6 4-2 0 0 1 1 6 3 7-1 5-5 3 2 0 13 0 1-2 1-1 0-1 11 0 2 5 9 3 2-2 4-5 4 6 4 7 4 8 13 9 2-2 2-1 0-1 7 0 0-1 6-1 15 5 1-3 7-2 2-2 3-3 6 1 1-1 1-1-4-10 1 0 0-1 2-3 1-7 5-7 1-1 1-2-12-7-1-1-1-1 0-1-1-5-1-1 0-8-8-7 0-2 1 0 2-2-2-3-1 0-1-2-2-4 0-1-2-2-3-9 0-5 4-6 1-1 2-2 1 1 7 4 1 0 4 1 2 8 3 1 1 0 7 6 2-7-1-7 1-1-1-11 6-8 6-3 2-1 1-1 0-1 1-2 3-1 1 1 4 3 1-1 2-1 13 0 3-1 6-3 2-2 0-2-2-3 6-14 7-1 4-5-2-5 0-13 3-2 0-4-1-1-2-2-1 0 0-1 1-2 0-1-1-6-2-2 0-1 4-2 2 2 1 0 2 1 1 1 3-1 1-1 3-1 0 1 6 2 1-1 0-12 0-1 1-1 4 0 7 0 11-9 1 0 2 1 3 0 2 2 2 1 2 0 0 1 1 1 1 0 1 0 3 0 5-1 3-2 2 2 2 1 1 0 12 2 2 0 4 0 1 1 0 1 1 1 2 1 1-1 3-6 4-1 1-7-1-2 1-1 0-1 1 0 0-1-3-3-2-4-1-1-2 0-2-4-1 0-1-5-1-1 5-7 1 0-2-2 0-1 1-3-2-4-2-1-5-4-2 0-1 0-1-1 0-1 0-1 1-6 1-1 0-1 10-13 2-2 2-2 0-2-1-1-3-2-1-1-2-1-1-3 0-1 1 0 1-3 5-20 1 0-2-5-2 0-1-1 0-1-14-2 0-1 1-9 0-2-1-8 0-1-1-1-4-2-1 0-1 1-5-4 0 1-11 3 0-1-1-1-2-1-4-1 0-1 0-1 1-10-2-5 0-1 1 0 1-3-1-5-1 0-1 1-5-5-1 1-4 0-9-8-5-2-1 0-1-2-1-2-1-1-6 1-14-2-4-8-6-3-2 0-5 0-4 0-6-1-1 1 0 1-2 2-7 2-4-1-1 0 0 1-1 2-1 7-2 1-1 1-1 1 0 1-3 2-2-3-1-1-1-1-3-6-1 0-1-3-6-2-2 3-2 2-5 5-1 0-7 0-3-1-6-1-1 1-4 0-3-2-1-2 0-2-1-2-5 0-8 12 8 11 2 11 6 2 1 10 6 5-16 7-12-13-11-2-9 2-5 7-12 2 3 2-5 8 7 10-1 7 12 16-8 8 0 18-17 11 2 15-9 13 2 20-19 19-5 2-11-5-12 15-14 3-1 8-5 5z","경북 안동시":"M2656 1952l-11 1-11-5-6-16-6-4-6-2-9 6-9 1-12-9-11 4-5-11-10-3-8-13-15-4-3-6-15-1-8 14-7-15 5-6-5-6-17 16-11 0-3 5-5-8-5 3-3-2-4 11-6 13 8 8-9 13 7 8 0 6-5 6-4 15 2 4-5 11 7 7-1 10-7 1-9-7-7 3-7-7-15 7-11-13-12 2-8-7-9-2-13 8-6-5-7 2-1 12-5 2 1 3 14 5-1 9-6 5 3 7 0 20-27 4-10 12-27 7-3 9 11 6-5 13-13 1-7-7-5 4-6 14 7 4-6 15-20 7-9 8 7 17-8 0-21 18 7 4-4 5 1 8 16 12 3-3 4 3 2-8 8 0 1-15 13-4 5 4 7 14 20 2 10 8 4 0 3 14 5 4 6 20 9 12 8 0 9 8-1 22 5 5 6-13 14-2 1-7 19-3 9-8 9 1 6-7 19-4-2-18 5-11 7-5 7 6 4-1 12-12 17 8 11 16 8-1 6 7 8 0 3 5 14 2 3 25 7 6 2 16 5 6-1 11 8 0 15 13-6 8 8 8-3 14 7 2 5 17-5 14 5 7-2 8 14 0 9-8 10-1 3-13 9-8 4-9 10-3 3-7-3-7 3-8-4-6 18-40-9-25 3-13-7-17 5-6 9 4-8-20 7-4 11-20-5-9-6 1-2-9-5-2-2-5 3-15 12-2-3-8-7-4 1-4 16-22 0-7-3-25-4-5 2-18-3-6 5-7-6-19 9-43-2-10-8-9z","경북 구미시":"M2092 2612l31-3 24 30 21-9-4-4 11-17 7-1 4 9 5 0 6-5 5 8 14 2 14 8 5-2-5-9 11-12 1-12 5-4 7-16 5 12 12 2 5-4 5 3 13 0 4 3 12-2 0-7-6-4-5-9 3-8-4-2 1-10-7-10 3-5 7 1 3-12-6-1-10-17-11-6-6 1-2 8-8 7-8-16-3-19-8-4 4-10-5-1-30 17-6-16-8-3-5-9 2-8-3-4 3-2 5-15-13-12-11-6-7-11 1-6-7-2-1-11-5-2-9-15-22-9-2 6-13 8 1 3-7 1-6-14-6-4-5 3-8-4 0-7-6-5-14 3-1 8-16 19-2 29-8-4-11 8-29-1-12 5-14 13-4 14 3 11 1 0 1-1 6 1 4 0 5 0 2 0 6 3 4 8 14 2 6-1 1 1 1 2 1 2 1 0 5 2 9 8 4 0 1-1 5 5 1-1 1 0 1 5-1 3-1 0 0 1 2 5-1 10 0 1 0 1 4 1 2 1 1 1 0 1 11-3 0-1 5 4 1-1 1 0 4 2 1 1 0 1 1 8 0 2-1 9 0 1 14 2 0 1 1 1 2 0 2 5-1 0-5 20-1 3-1 0 0 1 1 3 2 1 1 1 3 2 1 1 0 2-2 2-2 2-10 13 0 1-1 1-1 6 0 1 0 1 1 1 1 0 2 0 5 4 2 1 2 4-1 3 0 1z","경북 영주시":"M2382 1635l-11 13-4 11-9-8-11-4-1 10-19-1-5 8-7 2-3 3 6 9-1 6-12 10-1 8-10 6-22 5-1 9-6 8-32 19-5 17-16 7 3 13-5 14-10 11-2 12 10 3 10 10 0 15 11 2 16 12-9 31 4 10-1 17 8 1 12 11 6 1 11-8 13-2 5 7 7-1 12 16 3 16 6 3-1 6 7 3-1 15 6 8 5-2 1-12 7-2 6 5 13-8 9 2 8 7 12-2 11 13 15-7 7 7 7-3 9 7 7-1 1-10-7-7 5-11-2-4 4-15 5-6 0-6-7-8 9-13-8-8 6-13-6-4-6 12-6-11 5-18-12-3 3-7 10-2 6-8-8-16 0-11-17-1-3 6-14-1-5 13-3 1 0 5-9 1-5-10-7-4-3 3-2-4 3-8 8-5-4-8 1-4-6 2-5-9 9-22 8 2 9-10-4 0 1-5-6-8 5-11 6 1 16-32 0-31 8-8-2-16 7-10-7-2-9-12-11-6-14-2z","경북 영천시":"M2449 2707l17 3 11 7 14-5 20 15 1 8 12 1 7-4 18 14 3 25-8 9 2 20 16 11-13 11 12 13 1 13 6 9 8-2 3 8 11 5 5-5 7 3 6-3 11 6 14-11 5 1 1 5 11 2 25-12 3-11 11-14-5-20 1-14 22-15 8-21 11-1 3 4 13-1 9 9 5 13 15-11 2-5-6-15-10-14 1-23-6-21 4-8 9 9 14-5-2-15-6-9 14-21-11-6-2-13-6-7-12 2-15-18-1-7 10-10-6-8-14 4-1 6-5-2-11-16 4-5-1-8-13-7-2-6-45-12-16 7-5-6-10-2-11-10-7 0-7-6-20 12 4 11-6 7-1 12-26-2-7 8 1 19-11 5-4 11-8 2-10 11-17 3-20-15-9 10-3-1 2-11-6-6-1 7-17 12 6 7-2 6-4 4-7-2-8 17 0 14-6 9 3 6-4 13 5 5 17 5z","경북 상주시":"M1759 2329l4 2 5 12-4 2-3 9-10 3-3 7-11 6-6 14-3 8 4 8 0 1 5 25 7-3 17 3 2-5 1-1 1-5 1-2 8-10 2-2 2-2 1 0 1 9 0 1 5 8 9 4 1 0 5 1 3 6 1 0 5 5 2 0 3 3 0 2 2 5 2 0 6 5 2 0 1-1 3 3 2 0 4-3 3-2 0-1-1-1 0-1-1-1 1-2 3-3 2 1 6-1 0-1 1-1 1-1 3-1 2 2 2-2 6-4 1 0 3 3 2 1 6 0 1 1 1 1 0 1 2 1 1 1 1 1 6 3 6 2-1 5 1 2 0 2 1 2 3 2 4 0 1-1 6 1 3 1 7 0 1 0 5-5 2-2 2-3 6 2 1 3 1 0 3 6 1 1 1 1 2 3 3-2 0-1 1-1 1-1 2-1 1-7 1-2 0-1 1 0 4 1 7-2 2-2 0-1-1 0-3-11 4-14 14-13 12-5 29 1 11-8 8 4 2-29 16-19 1-8 14-3 6 5 0 7 8 4 18-18 6-24 7 2 11-19-5-7 0-8-9-4 3-16-10-15-15-10-3 3-9-2-1-8-14-5 7-10-5-20 6-12-3-17-2 4-10-3-14 5-11-5-4-11 2-29-11 3 1-7-13-5-8 2-3-14-21-4-5-8-20-14-6 3 0 8-6 4-15-2-12 4-3 12-9 10 7 22-5 3-4 12-22-1-8 3-10-7-21 8 2 15-4 15-15-11-15-2-6-6-1-4 6-2-2-6 4-7-6-8 3-11-5-8 2-13-7-11-4 1-10-25-14-4 0-10-8-17-5 2-10 19-12 2 3 3 0 11 7 6-15 6-15-5-3 5-16 6 0 16 6 5 15 10 5-3 6 4 12-1 6 3 8 9 0 16 5 6 21 9 3 22-14 13-6 0-4 7 5 10-3 9 3 5-8 21 1 17 7 2-7 16-8 3 2 8-3 2 11 2 7 11z","경북 문경시":"M1904 1884l-1 9-3 2 0 12-7 11-1 11-10 16 0 7 29 26 4 10-2 4-17 0-23-14-5-8-10 13-13-1-21-19-9 17 0 12-13 2-3 15-29-3-9 11-6 0 4 4 17-3 10 4 4 10 9-1 2 4 0 10 6 2 0 6-4 6-2 22-6 4 0 13 7 11-2 13 5 8-3 11 6 8-4 7 2 6-6 2 1 4 6 6 15 2 15 11 4-15-2-15 21-8 10 7 8-3 22 1 4-12 5-3-7-22 9-10 3-12 12-4 15 2 6-4 0-8 6-3 20 14 5 8 21 4 3 14 8-2 13 5-1 7 11-3-2 29 4 11 11 5 14-5 10 3 2-4-4-10 2-6 26-2-3-5 2-19-9 0-4-12-13-15-2-6 8 1-1-5 10-2 5-13 15-8 1-18 6-1 3 11 9 4 7-5 6 1 3-6-12-7-1-6-11-13 13-16-5-3 4-14-3-9 2-3-1-13 5-5 16 0 8-10-5-10 7-35-3-6-5-1-7-9-15-5-15 0 0-6-24-22-3-11-33-16-6 9 2 18-19-5-2 3 4 35-36-10-14 0-10-11-6 0 0 3 0 2-7 4-4 1-1 1 0 1-1 0-4 0-2-1 0 1-2 10 0 1-1 4-4 0-6 2-1 4 0 3-3 0-3-1-1-5 1-1-14-12-2-1-4 0-1 1z","경북 경산시":"M2442 2842l-3 1 4 10-2 11-5 0-8 9 7 20-14 12-6-2-8 7-1 2 0 3 0 1 3 6 1 5 0 2 0 3 1 0 4 9 1 9 0 1-1 0 1 5 7 0 10 23 14 1 4 11 17 8 6-1-1-16 7-5 2-7 8-3 3-11 9-2 8 6 4-3 9 4 6-7 13 5 7-6-3-10 9-1 8 10 13-7 2-9 9 17-1-4 8-7 16-4 9-20 0-7 5-12 3 0-1-11 4-14 9-10-1-5-5-1-14 11-11-6-6 3-7-3-5 5-11-5-3-8-8 2-6-9-1-13-12-13 13-11-16-11-2-20 8-9-3-25-18-14-7 4-12-1-1-8-20-15-14 5-11-7-17-3-3 8 12 12-6 17 4 12-5 14 18 22 1 34-1 8-17 15z","대구 군위군":"M2417 2684l4-13-3-6 6-9 0-14 8-17 7 2 4-4 2-6-6-7 17-12 1-7 6 6-2 11 3 1 9-10 20 15 17-3 10-11 8-2 4-11 11-5-1-19 7-8 26 2 1-12 6-7-4-11-11-17 2-8-6-1-4-6-22-11-8 1-6-3-11 7-7 1-6 19-22-2-9-10-5 0-5 9-9-7-25 2-6-3 3-7-5-5-10-1-8 7-10-13-9 3-7 10-6-8 3-8-2-2 3-2-3-11 7-6-1-13-4-4-22-9-7 1-4-8-15-2-5 5-14 0-6-17-8-4-5 2-9-8-6 1-21-6-9-5-2-9-14-6-13 13 1 9-5 0-4 6-9 0-5 12 13 12-5 15-3 2 3 4-2 8 5 9 8 3 6 16 30-17 5 1-4 10 8 4 3 19 8 16 8-7 2-8 6-1 11 6 10 17 6 1-3 12-7-1-3 5 7 10-1 10 4 2-3 8 5 9 6 4 0 7 0 12 5 11-4 18 4 12 12-10 9 5 2-12 20-2 3-4 4 4-2 7 4 3-10 42 13 8 3 6 8 4z","경북 의성군":"M2202 2180l-8-3-15 13-20 7-5-6-3-21-6-3-3 6-10 2 3 11-8 15 2 9-14 19-8 4 2 12 10 15-3 16 9 4 0 8 5 7-11 19-7-2-6 24-18 18 5-3 6 4 6 14 7-1-1-3 13-8 2-6 22 9 9 15 5 2 1 11 7 2-1 6 7 11 11 6 5-12 9 0 4-6 5 0-1-9 13-13 14 6 2 9 9 5 21 6 6-1 9 8 5-2 8 4 6 17 14 0 5-5 15 2 4 8 7-1 22 9 4 4 1 13-7 6 3 11-3 2 2 2-3 8 6 8 7-10 9-3 10 13 8-7 10 1 5 5-3 7 6 3 25-2 9 7 5-9 5 0 9 10 22 2 6-19 7-1 11-7 6 3 8-1 22 11 4 6 6 1 10-6 0-9-10-6-2-7-10-6 10-7 1-14-9-3-12 1-8-6 3-5 10-2 1-6 11 0 1-21 9-2 2-8-5-7 5-14-5-17-7-2 3-14-8-8 6-8-15-13-8 0 1-11-5-6-2-16-7-6-3-25-14-2-3-5-8 0-6-7-8 1-11-16-17-8-12 12-4 1-7-6-7 5-5 11 2 18-19 4-6 7-9-1-9 8-19 3-1 7-14 2-6 13-5-5 1-22-9-8-8 0-9-12-6-20-5-4-3-14-4 0-10-8-20-2-7-14-5-4-13 4-1 15-8 0-2 8-4-3-3 3-16-12-1-8 4-5z","경북 청송군":"M2866 2378l2-17-9-7-15-1-6-14 2-13 7-6-6-7 5-11-12-10-1-11-7-10-11 2-13-7-3-13-13-21-4-10 5-15-1-7-8 1-11-5-1-9 3-4-3-5 3-4-3-9-13-6-3-5-6 3-26 1-7-13-7-2-4-23-8-2-3-6-13 0-13-6 0 7-16 22-1 4 7 4 3 8-12 2-3 15 2 5 5 2 2 9 6-1 5 9-11 20-7 4 8 20-9-4-5 6 7 17-3 13 9 25-18 40 4 6-3 8 3 7-3 7-10 3-4 9-9 8-3 13-10 1-9 8-14 0-9 2-1 21-11 0-1 6-10 2-3 5 8 6 12-1 9 3-1 14-10 7 10 6 2 7 10 6 0 9-10 6-2 8 11 17 20-12 7 6 7 0 11 10 10 2 5 6 16-7 1-7 6-4 23-4 2-13 6-7 0-10 5-9 12-2 6 4 1-7 13-8-5-15-11-2-7-8-1-6 6-5 9 0 8-6 7 5 3-2 8 9 3-2 12 5 9 0 12 23 15 7 4 7 22-20 7-22 16-10-5-11 6-8-4-4 2-5 10-13z","경북 영양군":"M2663 2106l13 6 13 0 3 6 8 2 4 23 7 2 7 13 26-1 6-3 3 5 13 6 3 9-3 4 3 5-3 4 1 9 11 5 8-1 23-8 6 8 4-3 17 3 3 9 5 2 2-25 14 6 3-2-10-24 1-7 4-4-1-13 5-2 0-3-8-4-5-16-11-6 6-9-1-6 6 0 0-16 7-3 0-12-7-13 2-14 29-12 8-8-2-10 5-3 3-13 7-11-19-6 0-20 19-8 1-15 6-9 6 3 2-7-21-28 1-6 2-7 2-3-4-8-13 0-1-8 5-6-2-12 4-2-1-3 5 0-5-10-14 3 1-5-5 3-2 14-6 7-5 0-11-4 4-7-11 5-6-6-4 8-12-24-18-1-5 7-6-4-2 4-13 1-12 26-14 11-4 8-8 2-7 8-12-1-24 30-22 9-6-1-13 8-1 9 7 8-1 8-3 12 8 9 2 10-9 43 6 19-5 7 3 6-2 18 4 5z","경북 영덕군":"M2966 2432l5-7-6-13 4-6 0-39 23-55 18-21 5-17-3-11 4-29-4-15 10-8 1-15 6-4-5 0 5-3-8-1-3-40-18-23-6-16 5-12-3-19 4-17 4-5-3-7-18-10 0-5-6 1-5-4-17 9-6 9-4-6-16-5-2-5-8 1-19-5-7 3-13-6-29 12-2 14 7 13 0 12-7 3 0 16-6 0 1 6-6 9 11 6 5 16 8 4 0 3-5 2 1 13-4 4-1 7 10 24-3 2-14-6-2 25-5-2-3-9-17-3-4 3-6-8-23 8 1 7-5 15 4 10 13 21 3 13 13 7 11-2 7 10 1 11 12 10-5 11 6 7-7 6-2 13 6 14 15 1 9 7-2 17 4-2 8 3 1-10 6 3 8-5 10 9 1 14-11 13 2 12 13 17 10-4 19 5 12-6z","경북 청도군":"M2284 3017l-3 9 3 11 6 3-1 36 18 9 2 12 6 1 3 9 17 9 7 4 23-7 5 2 6-8 10-5 6 4 19-1 13 17 9 0 7-4 27 14 8-2 15 3 8-6 6-16 25-8 9 7 16-19 7-13 1-10 5-3 6 6 21-12 21 6 17 14-1 5 18 7 16-11 15-15 13 3 8-19-10-24 2-20-12 6-15-6-5-22-20-20 2-13-4-5 5-13-1-4 12-1 6-5-6-22 20-39 0-7-25 12-11-2-9 10-4 14 1 11-3 0-5 12 0 7-9 20-16 4-8 7 1 4-9-17-2 9-13 7-8-10-9 1 3 10-7 6-13-5-6 7-9-4-4 3-8-6-9 2-3 11-8 3-2 7-7 5 1 16-6 1-17-8-4-11-14-1-10-23-7 0-1 1-3 3 2 9-1 1-3 2-1 1-1 0-3 6-1 0-2 0-4 1-4 1-4-1-5 5-7 4-1 3-3 1-2 1-5-1-5 2-2 2 0 1-2-1-2 0-1-2 0-1-4-4 0-3 1-1 0-1 2-2-1-2 0-1-1-2-1 0-1 0 0-1-2-3 2-2 1-1 1-1 0-1-1-1 0-5-3-2-3 1-1 0-2 1-5 0-2 1 0 1-2 3-3-1-2-2-4-4-5 3-1 1-1 0-1 0-4-2-1 1 0 1-3 6-1 0-2 1-1 0-7 6-2 3-5 1-5 3-3 2 5 10-1 7 1 2-2 5 0 1-1 5z","경북 고령군":"M2234 2860l-14-6-3-1-2-1-3 0-11-2-5 0-5-2-6 0-13 0-2 0-1 0-1 0 0 1 5 12-16 4 5 12-4 6-4 0-2 23-13-5-10 2-14-15-13 0-13-14-10-1-2 31-3 5-6-5-10 6 0 10-27-12-6-24-25-3-8 4-5 7 13 21-12 10 1 14 20 11 3 14 4 2 5 52-16 4-4 7-13 0-3 7 1 12 19-4 13 14 23 5 5-2 1-10 4-4 17 12 11-4 3-5 13 1 2-5 6 1 14 8 23 2 8 16 2 16 6 2 1-1 3-1 7-4 13-16-1-13-31-30-7-14-1-14 2-2 1-1 1-1 1-1 5 1 2 1 15 6 1 0 8 1 18 4 11-10 2-3 0-1 0-1 0-1-3-14-32-22-7-11 3-5 1-4 3-4 1-2 1-1 1-1 2-3 0-1 1-2 0-1 0-1 5-11 1-2 3-4 1 0 1-2 1 0 2 0 0-3 1 0 2 0 1 0 0-3 2 0 14 0 0 3 16 0 4 0 4 0 1 0 1-1 3-5 1 0 2-3 1-1 1 0-1-11-7-6z","경북 성주군":"M2178 2801l-3-43-6 3-15-3-8-14-9 1-6-9-1-12-16-6-5-10-1-22 4-5-6-10-11-2-5-13-1 1-2-1-1-1 0-1-1-1-4 0-2 0-12-2-1 0-2-1-2-2-3 2-5 1-3 0-1 0-1 0-1-1 0-1-2 0-2-1-2-2-3 0-2-1-1 0-11 9-7 0-4 0-1 1 0 1 0 12-1 1-6-2 0-1-3 1-1 1-3 1-1-1-2-1-1 0-2-2-4 2 0 1 2 2 1 6 0 1-1 2 0 1 1 0 2 2 1 1 0 4-3 2 0 13 2 5-4 5-7 1-6 14 2 3 0 2-2 2-6 3-3 1-13 0-2 1-1 1-4-3-1-1-3 1-1 2 0 1-1 1-2 1-6 3-6 8 1 11-1 1 1 7-2 7-7-6-1 0-3-1-2-8-4-1-1 0-7-4-1-1-2 2-1 1-4 6 0 5 3 9 2 2 0 1 2 4 1 2 1 0 2 3-2 2-1 0 0 2 8 7 0 8 1 1 1 5 0 1 1 1 1 1 12 7-1 2-1 1-5 7-1 7-2 3 0 1-1 0 4 10-1 1 11 9 5-1 12 8 9 2-1 19 6 14 7 5 14-2 7 9 12-10-13-21 5-7 8-4 25 3 6 24 27 12 0-10 10-6 6 5 3-5 2-31 10 1 13 14 13 0 14 15 10-2 13 5 2-23 4 0 4-6-5-12 16-4-5-12 0-1-1 0-1 0-1-1 0-5 0-1 2-10 1 0 0-1 1-2 1 0 0-1 6-18 2-5 0-1z","경북 칠곡군":"M2373 2689l-3-6-13-8 10-42-4-3 2-7-4-4-3 4-20 2-2 12-9-5-12 10-4-12 4-18-5-11 0-12-12 2-4-3-13 0-5-3-5 4-12-2-5-12-7 16-5 4-1 12-11 12 5 9-5 2-14-8-14-2-5-8-6 5-5 0-4-9-7 1-11 17 4 4-21 9-24-30-31 3-1 0-5 7 1 1 1 5 1 0 2 4 2 0 1 1 2 4 3 3 0 1-1 0 0 1-1 1 1 2-1 7-4 1-3 6 5 13 11 2 6 10-4 5 1 22 5 10 16 6 1 12 6 9 9-1 8 14 15 3 6-3 3 43 1-1 5-1 1-1 1-2 1-2 1-2 4-6 3-8 1 0 1 0 1-1 1-5 1 1 1-1 3-3 1 0 8-4 2 0 4 0 1 0 2-5 1-3 1 1 2 0 4 3 3 0 5 2 1 1 1 0 0 1 0 1-2 12-1 8-3 3-2 1 0 1 1 2 3 9 4 4 2-2 3 1 1 0 1 1 0-1 0-1 3-2 1 0 7 8 1 0 1 4 3-3 0-1 1-1-1 0 3-16 17-17 4-11 1-23-7-17 2-5 12 5 8 14 3-11 12-6 14-1 11-9 12-18z","경북 예천군":"M2153 1898l3 6-7 35 5 10-8 10-16 0-5 5 1 13-2 3 3 9-4 14 5 3-13 16 11 13 1 6 12 7-3 6-6-1-7 5-9-4-3-11-6 1-1 18-15 8-5 13-10 2 1 5-8-1 2 6 13 15 4 12 9 0-2 19 3 5-26 2-2 6 4 10 3 17-6 12 5 20-7 10 14 5 1 8 9 2 3-3 15 10-2-12 8-4 14-19-2-9 8-15-3-11 10-2 3-6 6 3 3 21 5 6 20-7 15-13 8 3 21-18 8 0-7-17 9-8 20-7 6-15-7-4 6-14 5-4 7 7 13-1 5-13-11-6 3-9 27-7 10-12 27-4 0-20-3-7 6-5 1-9-14-5-1-3-6-8 1-15-7-3 1-6-6-3-3-16-12-16-7 1-5-7-13 2-11 8-6-1-12-11-8-1 1-17-4-10 9-31-16-12-11-2-6 11-6 4-1 10-9 12-31-2z","경북 봉화군":"M2591 1632l-10 10-2 13-14-8-5 9-21-8-12-15-2-11-17 2-6-3-1-8-11-1-4-4-6 4 4 8-6 5-4 11-7-5-4 13 8 18-7 10-15-12-13-4-8 5-7 10 2 16-8 8 0 31-16 32-6-1-5 11 6 8-1 5 4 0-9 10-8-2-9 22 5 9 6-2-1 4 4 8-8 5-3 8 2 4 3-3 7 4 5 10 9-1 0-5 3-1 5-13 14 1 3-6 17 1 0 11 8 16-6 8-10 2-3 7 12 3-5 18 6 11 6-12 6 4 4-11 3 2 5-3 5 8 3-5 11 0 17-16 5 6-5 6 7 15 8-14 15 1 3 6 15 4 8 13 10 3 5 11 11-4 12 9 9-1 9-6 6 2 6 4 6 16 11 5 11-1 1-8-7-8 1-9 13-8 6 1 22-9 24-30 12 1 7-8 8-2 4-8 14-11 12-26 13-1 2-4 0-10-6-2 1-6-3-3 2-14-9-14-14-8-7 1-5-4 3-5-3-2-16-1 3-5-9-5 5-8 6 2 4-13-5-24 4-8-8-2 18-15 21-10 22 14 12-7 9-15-16-27-18-8-3-5-10-2-4-7-12-2-10-7-20 12-3 14-6 9-18-11-14-1-25-7-24 6-11-16-19 3z","경북 울진군":"M2813 1658l-9 15-12 7-22-14-21 10-18 15 8 2-4 8 5 24-4 13-6-2-5 8 9 5-3 5 16 1 3 2-3 5 5 4 7-1 14 8 9 14-2 14 3 3-1 6 6 2 0 10 6 4 5-7 18 1 12 24 4-8 6 6 11-5-4 7 11 4 5 0 6-7 2-14 5-3-1 5 14-3 5 10-5 0 1 3-4 2 2 12-5 6 1 8 13 0 4 8-2 3-2 7-1 6 21 28-2 7-6-3-6 9-1 15-19 8 0 20 19 6-7 11-3 13-5 3 2 10-8 8 13 6 7-3 19 5 8-1 2 5 16 5 4 6 6-9 17-9 5 4 6-1 0 5 18 10 3 7 13-27 15-10 4 3-4 5 5-4 10-24-3-20 3-13-6-23 8-11-13-21-4-25-8-14-15-20-6-16-5-26 3-2-3-24 5-25-11-39 8-20-7-28 5-8 0-17 5-5 3 4 4-4-3-6-24-19-11-17 0 4-3-3 2-3 4 2-3-3-3 1-4-9 5-8-7-8 3-8-10-11-19-1-5 6-7-1-5 9-14 6-5 13-19-2-4 14-14 6-19 22 6 10-4 7 8 18-10-6z","경북 울릉군":"M3439 1159l-3-7-4-1-9 8-14-2-6 6-18 2-34 16-7-4-1 9 10 10-3 19 7 10 14 4 13 8 20 4 6 5 0-4 6-3-6 1 7-11 18-6 2-5 9-4-5-1 0-10-1 6-2-4 3-3 3-15-8-15 3-10 6-3z","경남 진주시":"M2077 3443l-29 3-15-11-6 0-5 2-3 9-3 0-4-2 2-10-13-13-4-14 2-6-4-15 5-7-18-29-8 1-18 16-7 2-28-6-7 4-11-1-6 13 1 8-7 8-7-3-16 5-15 17-8-1-1 13-9 4-2 20-4 3-15 5-7-7-15-3-8 12-1 16-16-4-1 12 5 8 0 11 11 13 13 6 11 10 0 15 10 1 6-6 4 5 5-6 24 4-2 10 6 11-3 11 2 9 3 1 9-6 4 2 5-6 12 2 6-10 5 3 11 0 14 9 3 18 6-6 8 2 12-11 19 2 9 13 11 6-2 11-15 4-2 5 6 9 5 0 8 14 10 1 9-14 12-8-16-4-3-12 3-9 6 2 1-9 10-10 13 1 11-7 5-7 13 1 8-5 12 1 14 6 8-5 5 0 5 6 16-3 7-11 3-2 1 0 1 0 0-1-1-2-1-2-1-1 2-9 0-3 0-1 0-1 0-2 4-32-11-16-21 2-6-13-10-1-3-15-8-4 3-10z","경남 통영시":"M2047 4049l-2-2-5 4 6 9-10 2 4 7 8-4-2 7 6 8-9 2 3 6 6 0 1-6 11-3 5-7 9 9 11-2-2-5 8-5-2-4 4-5-8-1-7 6-4 10-8-9 7-1 1-4-22-13zM2002 3990l-4-2-6 5 0 6 12 10 10 0-1 5 6-5 0-12-8-7zM2244 3884l3-2-12 0-3 5 3 8 7-1 5 8-9-5 0 9-4-1-2 7 2-13-5-4 1 13-3 5 7 4 3 7-4 15 9-1 10 5 14-10 2-11-4-6-10 2-1-19-6-6 2-5-6 4-1-6zM2048 3862l-1-3-15 2-9 12 5 6-10-4-1 6 13 6-5 2 1 3 11 0 0 7 10 0 4 6 3-6-6-10 6-2 0 3 8 2 9-7-1-3-13-7-3-8-3 3zM2142 3861l-1-4-4 1 1 7-4 4-2-11-3-1 2 15-6-6 3 7-6-3 4 12 5 0 4-7 9 0 18 10 2 4-5 3 4 2-2 7-5-4-7 7 9 2 1 5 2-7 5-1-2 4 8 7-5 6 10 0 0 15 7-3 0 6 12-3 2 3 0-9 10-10-13-11 12 3 4-6-7-7 2-7 2 6 5-1-1-24-2-2-1 0 2 1-3 4-1 0 0-3-11-8-11 2-12 11-7-7 1 16-6-15-6-5-12 2 3-6-2-3zM2018 3840l-27 8 1 11 12 5-3 5 2 4 8 0 10-15 23-3-8-7-9 1zM2212 3728l-7-4-8 1-1 1-3 4-1 3-13-3 0 4 0 1 0 1-9 3 1 6 0 1-1 2-8 5-1 0-10 2 0 1-15 4-1 1 0 1-1 1 1 8-4 5-2 0-1-3-1 6 5-3 1-2 6 2-4 3 7 2-3 3 3 8-7 3-5-4-25 0-9 9 9 6 7 14 9-6-3 5 3 5 7-2-3-5 6 1 1 8 5 1 1-14 3 8 3-1-1 9 10-2 5 4-4-16 8 2-2-8 7 9-3 9 5-3 2 2-4 1 0 5 27 3-1 6-13-3-4 4 0-5-6 0-9 11-5-1-2 3 7 4-5 2 4 4 4-4 5 1 1 4-5 3 8 2 0 5 5-6 5 2 10-7 6 0 0-4 2 4 6 2 4-2-6-1 1-4 6 2 9-4 0-10-4-9 2-2 5 3-3-9 3-8 4 2 0 7 4 2 4-13-2-3 6-3-2-4-6 2-2-8-8-1 6-4-7-5 0-5-10 2 9 10-10 10 6 5-11 0 0 11-9 4 2-11-4-8 6-12-4 0-3-6 6-6 3 2 0-14 6-3-9-9 4-5-1-12 12-11z","경남 사천시":"M1806 3547l-7 8-6-5-10 2-9-9-16 11 6 16 20 9-9 14 8 9-6 3 0 7-7 1 3 8 7 0 5 6 2 8 5 1 8 15-5 7-1 28 14 10-5 6 5-1-7 7 6 7-4 3 15 6-4-4 4-1-5-3 5-3 3 2 6-10 3 3 4-1 0 7 9 10 6-5-2-8 5 5-1-8 3-4 4 6-2 6 4-4-1 4 4 2-1-14 5 5 5-14-1-5-9-3 1-9-12-10 2-5-7-2 0 6-9 1 6-13 16 0 4 7 5-3-4-9 8 9-11 8 7 4 6-2 7-19-4-2 0-5 7-6-2-6 7-3-5-5 9 1 7-6 5 3-13 12-4 10 2 26-5 7 3 8-2-5 5-4 6 9-10 19 5 14 6 6-1 7-17 13 8 16 13 13 13 1 2 4 4-5 7 2-4 9 10-9 2 6 3-5 3 3 12-1-5-11 7-5 0-10 8-12 2-19 12-11 16 6-9-21 2-14 1-8 9-3 5-8 4-12-10-1-8-14-5 0-6-9 2-5 15-4 2-11-11-6-9-13-19-2-12 11-8-2-6 6-3-18-14-9-11 0-5-3-6 10-12-2-5 6-4-2-9 6-3-1-2-9 3-11-6-11 2-10-24-4-5 6-4-5-6 6z","경남 김해시":"M2674 3426l-8-11-18-14-11-30-18-9-27-26-26-4-4-14-4-10-8-4-43 20-17 25-17 5-9 12-3-5 0 7-6 0-3 15-5 1-12-10-5 11 3 5-18 2 8 10 7 35 11 26-2 23 4 7 13 1 6 5-8 34 1 0 3 1 9-1 0-1 1 0 3 0 1-1 20 12 3-1 0 1 1-1 3-1 2 1 3-2 2 0 2 1 1 0 11 2 0 1 5-1 12-3 1-4 1 0 11-4 1 0 4 0 1 0 1 1 3 3-1 2 0 1-3 2-1-1 0 1-1 0 0 1 1 1 3 5 1 1 0 1 2-1 1-2 0-1 0-5 2-1 3 0 0-1-1-1-1-1-1-2-1-5 0-1-1 0-2-1 1-2 6 2-1-8 1-2 0-1-4-5 0-2-2-8-1-1-2-3 1 0 1-1 4-5 1-2 1 0 1 0 2-2 0-1 1-1 1 0 1 0 1-1 11 1 5-3-2-2-1-1 2-1 1-1 0 1 1 0 2-1 1 1 1 1 2 3 6-1 5-3 1-1 6-5 1-1 1 0 2 0 1 0 0 1 1 0 0 1 3 1 18-2 7-2 7-3 2-1 1-1 2-2z","경남 밀양시":"M2665 3080l-16 11-18-7 1-5-17-14-21-6-21 12-6-6-5 3-1 10-7 13-16 19-9-7-25 8-6 16-8 6-15-3-8 2-27-14-7 4-9 0-13-17-19 1-6-4-10 5-6 8-5-2-23 7-7-4-7 4-1 13 4 4-2 8 5 15-1 3-11-1 4 5 0 9 8 9-5 8-7 1-5 14 2 20 4 5-1 7 5 6 13 1 12 7 9-6 8 17 9 4 3 5-4 13 3 15-9 13 9-1 1 11 31-3 23 12 21 18 17 2 17-5 17-25 43-20 8 4 4 10 5-5-1-11 8-6 1-11 10-5 8 6 8-7-1-5-13-11 3-8 7-7 19-4 7 2 14-13-4-18 4-5-8-9 1-6 2-4 13 1 10-9 4-11 3-14-8-10-6 6-8-14 18-7 11-13 9-4 5-16-1-13z","경남 거제시":"M2278 3725l-5 0-4 10 6 13-1 6-5 3 11 15 4-2-4-5 0-5 6 2 1-4-7-5-3-9 12-10-4-7zM2383 3689l-4-11-4 10-4-3-6 6 3 10-14-1-1 5 9 2-4 7-8 0-3 11 7 1 4-9 7 2-2 5 13-3 3-7-2-8 5-2-4-4zM2400 3913l-6-6 2-13-2-5 5-3 16 6-2 11 7-1-3-8 12-6 4 11-4 6 14 2 10 6-2-12-7-12-6-3-2-10 6-4-6-8 2-2-9 10-6-5-1-6 13-11 6 8 8-1 0-8-9-14 5-2-1 4 4 1 8-6-4-10 11-16-10 9-4-5-7 2-5-7 5 7-13 19-4-4 2-8-8 6 2-4-3-1 4-6-5 7 1-12 7 0 2-8 8-2-6-10 3-2 5 4 3-6-5-7 2-11-4-3 4-5 5 4 1-9-10-12 1-6-7-1-3-6-6-2-1-7 5-11-5 0-2-5 11 0-3-10 12-4 2-9-6-13-11-5 1 5-5 2-6-9-6-2-3 1 8 6-8 2 1 10-4 1-3 13 6 4 5-3 0 6-7 2 7 9-6 2-2-11-4 3-6-2 6 10-10-1 0 6 4 2-7 2-1 22-14-10 0 6-12-2-10 5 5-8-4-4-6 4 2 8-4 7-6-2-2 10 14 18 6 2-2 8 7 1 1 8 6 7-2 7-4 1-6-11-4 4 1-9-5 4-1-11 1 11-3 0-2-11 1 8-4 0-2-9-8 2-1-5 0 4 1 1 2 0-7 4 3 7-6 4-20-13-5-10-8-3-10 14-7 3-5-4 5 6-8-2 4 5-4 3-4-2-6 13-6 4-4 12 3 17 4 0-2 6 3 9 13 7 5-2-3 11 7 6 1 9 5 1 6-9-3-6 6 2-5-6 5-2-3-3 8-1 2 4 3-7 19 3-1-10 8-11 13 7-1 6-7-2 7 11 7 4-9 10-1 20-17 7-6 1-3-4-4 6-6 1 5 2-2 10 11-14 10 3-6 8-7 2 2 9 7 1 9-13 6 3 12-1-5 6 8 7-17 2 2 6-5 17 21 2 4 5-4 6-14 3 3 6-8 2-2 12 11-6 16 7 13-12 10 6 3-7-9-5-4-8-5-2 6-7 2 6 8-5 10 2 2-6 10 5 4-4 0 8 4 2-1-7 6-1-1-3-10-5-13 3-12-22 6-14 10 4z","경남 양산시":"M2701 3426l9-21 10 1 3 3 11-12 17-2 4-15 9-12 2-13 6-6-14-18 26 5 23 12 16-14 1-10-5-6 6-6 15-20-6-11-10-5 2-8-4-7-24 7-20-14-17-17 0-7-11-11-2-15-12-2-31-16 3-18-35 9-4-6-10 1-4 11-10 9-13-1-2 4-1 6 8 9-4 5 4 18-14 13-7-2-19 4-7 7-3 8 13 11 1 5-8 7-8-6-10 5-1 11-8 6 1 11-5 5 4 14 26 4 27 26 18 9 11 30 18 14 8 11 13-3z","경남 창원시":"M2525 3610l-5-4-7 3 5-6 3-5 9 0 5-4 1-7-2-2-1 0-4-14-15-4-7-10-4 1-7-15 0-1-1 1 0-1-3 1-20-12-1 1-3 0-1 0 0 1-9 1-3-1-1 0 8-34-6-5-13-1-4-7 2-23-11-26-7-35-8-10 18-2-3-5 5-11 12 10 5-1 3-15 6 0 0-7 3 5 9-12-17-2-21-18-23-12-31 3-13 6-27-24-20 12 1 15-5 8-8 1-2 4 9 17-4 8 14 20-8 8 8 21 6 1 1 5-4 1-3 2-4 1-2-1-2-1-3-3-10-3-10 6-1 0-4 0-1 0-3 5 0-1-1 0-3-2-1 0-1 0 0-1-3 0-1 1-1 0-2 0-6 0-1-1-2-4-5-1-2 0-4 1-1 0 0 4 0 1 0 3-3 8-3 2-2 1-5 14 1 3-1 16 13 19-1 2-1 2-1 1-3 3 0 2-1 2-1 1-1 2-11-1-6 4-1 1-10 3 1 4-2 7-8 6-14-8-11-13 2-5 2-2-5-12-9-3 0 1-6 3-5 5-1 0 1 2-7 2-1 0-4 32 0 2 0 1 0 1 0 3-2 9 1 1 1 2 1 2 0 1-1 0-1 0-3 2-7 11 4 9 0 3-2 3 5 3 7 0 5-2 6 7 6 1 3 6 0 1 2 8 6 4 0-6 6-1 2-1 1-1 7 5 3 0 4 4-1 1 0 1-1 1 0 11 0 2-3 10 4 3 4-3 6-14 17 0 6-10 4 6 5-2 0-4-15-8-11-8 3-6 6-2 10 8 12-4-1-7 9 2 9 9 9 0 2-7 8-2 6-14 2 11-3 2 6-3 4 4-6 6 5 1-1 7 3-4 27 6-2 3-14 6 2 11-4 1 1 3 6-3 9 5 5-8 8 3-15 9-4 7 22-2 27-13-7-5-12 4-3-1 3-4-7 0 3-6 18-2-5-7-8-2 4-2-12-8-2-17-11-1 10-4 1-8-14 5-8-6 5-7 7 10 8-12-10-4 5-6-5-3 5-3-21-27 18-26 24-2 8-4 5-2-8 7-12 0-15 13 2 25 7 11 8 1-1 11 4 6-6 7 7-2 4 7 6 0-8-3 6-12 9 2 1-4 7-1 0 5-4 1 2 9 12-1 6 18 9-7-6-16 17-6-3 6 4 7-2-3 5 0-2 5 6 16-5 7-8 3 3-1 0 5 6 6 0-3 5 0 0-6 6 2 3-3 0 12 9-2 5 3-2 4 12-10-6 9 3 8 5-2-3 7 7-4 4 4 6 0 2 11-4 6 8-2 2-20 5 1 4-16-15 0-2-7 7 6 6-4 4-11 4 1 2 11-3 4 12 0-2 4-9 0-6 9 2 7 22 0 0-5 6 0z","경남 의령군":"M2077 3443l7-19 15-7-8-11-1-8 6-13 17-11-5-25 3-10 18 2 14 20 15 5 17 0-11-18 1-5 15-4 11 3 1-5 9-1-6-14 7-11 7-4-11-23-29-10-10-14 0-14 6-7 24-9 7-7 0-6-1-11-6-6-26-14-9-1 3 11-7 4-4-3-8 2-8-9-15 2-7-9-16 0-2 5-19 2-4 13-5 3-14-1-22 11-8 9 13 13-7 2-6 28-13 13 5 7-1 13-35 13-14-2-1 16-12-10-11 14-13-2 4 4 11-1-5 7 3 6-6 6 5 6 10 4 4 7 7-2 18-16 8-1 18 29-5 7 4 15-2 6 4 14 13 13-2 10 4 2 3 0 3-9 5-2 6 0 15 11z","경남 함안군":"M2152 3506l1 0 7-2-1-2 1 0 5-5 6-3 0-1 9 3 5 12-2 2-2 5 11 13 14 8 8-6 2-7-1-4 10-3 1-1 6-4 11 1 1-2 1-1 1-2 0-2 3-3 1-1 1-2 1-2-13-19 1-16-1-3 5-14 2-1 3-2 3-8 0-3 0-1 0-4 1 0 4-1 2 0 5 1 2 4 1 1 6 0 2 0 1 0 1-1 3 0 0 1 1 0 1 0 3 2 1 0 0 1 3-5 1 0 4 0 1 0 10-6 10 3 3 3 2 1 2 1 4-1 3-2 4-1-1-5-6-1-8-21 8-8-14-20 4-8-9-17 2-4 8-1 5-8-1-15-29 1-19-14-4-8-8 1-18 20-20-1-14-11-7 4-7 11 6 14-9 1-1 5-11-3-15 4-1 5 11 18-17 0-15-5-14-20-18-2-3 10 5 25-17 11-6 13 1 8 8 11-15 7-7 19 19 6-3 10 8 4 3 15 10 1 6 13 21-2 11 16z","경남 창녕군":"M2156 3089l-6-2-8 3-2 6 6 23-2 17-5 13 1 14 23 23 26 14 6 6 1 11 0 6-7 7-24 9-6 7 0 14 10 14 29 10 11 23 14 11 20 1 18-20 8-1 4 8 19 14 29-1 20-12 27 24 13-6-1-11-9 1 9-13-3-15 4-13-3-5-9-4-8-17-9 6-12-7-13-1-5-6 1-7-4-5-2-20 5-14 7-1 5-8-8-9 0-9-4-5 11 1 1-3-5-15 2-8-4-4 1-13 7-4-17-9-3-9-6-1-2-12-18-9 1-36-6-3-3-11 3-9-1 0-9 3 0 1-2 3-1 1-3 0-1 1-1 0 1 4 0 2-1 4-1 12 0 2 2 1-3 10-1 0-19 4 0-4-1-1-1-1-2 1-8 3-2-1-3-3-1 1-1 0 0 1-3 2-1 0-3-1-1 0-1 0-4 5-1 2 0 1-1 0-1-1-8 7-2-1-1 0-1 1-1 0 0 1-4 3-1 1-7 4-1-1-1-1-1 0-4 2-1 0-1 1-6 4-2 0-1 0-1 3-9-3 0-1z","경남 고성군":"M2005 3649l-4 12-5 8-9 3-1 8-2 14 9 21-16-6-12 11-2 19-8 12 0 10-7 5 5 11-14 4 1 3 5-1-8 3 9 11-7 3 9-3 0-3 6 1 9 17 7-6 0-9 6 3-2-5 4 1 4-5 9 12-1-6 3 6 5 2-3-8 3-3 6 11 2-11 3 5-2 7 12 0 1-6-6-12 6-13-3-8 4 1-6-4 7-4 3 4 1-6 6 3 4-7 3 5 16-2-1 7 2-5 7 5 2-4 7 1 1 9-6 3-3-3 8 12-1 6 4-2 4 4 0 5-4 1 1 4 1-3 7-1-1-12 6 6 9-3-1-4 5-2-4-3 0-14 6 0 1-6 5 4-1-5 5-1-3-7 1-11 3-1 1 6 8 0-2 8 3 4 6-3 1 8-5 4 7-4 0 3 1-1 0-1 1-1 15-4 0-1 10-2 1 0 8-5 1-2 0-1-1-6 9-3 0-1 0-1 0-4 13 3 1-3 3-4 1-1 8-1 7 4 0-10-19-5-6 3-2-10 6-3 10 4 9-2 23 7 3-2-5-8 11 5-2-5 6-3-2-3 3-8 6 7 8-11-2-5-15-8 4-9-7-4-3 7-2-6-10-6 5-3 12 3 2-5-6-3 6-11-11-10 0 8-7 5-6-8-6 5-2 6 7 8-10 2-1 4-4-1-24 6-11 8-4-3 4 3 0 16-17 0-1-5 7-2-5-7 4 1 6-6-13-12 5 4 1-6 8 4 1-5 10-2 12-9 5 2-2 5 6-3 3-10 0-2 0-11 1-1 0-1 1-1-4-4-3 0-7-5-1 1-2 1-6 1 0 6-6-4-2-8 0-1-3-6-6-1-6-7-5 2-7 0-5-3 2-3 0-3-4-9-16 3-5-6-5 0-8 5-14-6-12-1-8 5-13-1-5 7-11 7-13-1-10 10-1 9-6-2-3 9 3 12 16 4-12 8z","경남 남해군":"M1882 3780l-12-1-12 6-10 13 0 8-10 9 0 6-11 8-2 7 3 11 4 5-1 5 16 7 10 0 13-2 2-5 3 4 0-8 18 11 7-3 8 8 6-5 5 4 0 4 7 0-1-8-7-8-13-1 2-10-8 2 3-6 6-2 2-13-7-5 0-5-9 2 0-8-5 1 6-8-8 5-2-5-11 15 2 16-4 2-8-3 4-25 9-12zM1778 3839l-4-12 2-11 7 0 3-5 10-3-3-9 6-14-5-12 6 2-8-9 4-7-6-1 0 3-4-3-3 3-2-4-3 2-10-6-16 5-4 11-10 3 4 6-4 0-2 6 4 3-4 3 4-1 6 6-1 4-14-1-3-5 1 9-14-5 5 7-6 2 7 1-6 10 4 2-1 5-9 1 1 7-7 9 1 5-3 1 4 5 0 14 12 17 0 6 4 0 3 19 8 7-1 6 7-3-5 3 1 4 7-1-6 2 0 6-7 1 1 9-6 2 2 7 13 1 2 7-3 4 8 4-4 5 14 1 13 5 12-6 6-12-8-25 20-11 17-2 4 5-5 7-3 19 3 16 5 0-4 5 8 8-5 2 3 7 10-4 12 4 3-3-3-6 4-2 3 6 5-3 7 6 3-5-3-5 6-3 9 6-5 16 6-1 2-6 6 2-1 4 7 1-2-5 9-1 1-4 5 3-6-6-6 1-10-10 7-14 7-2-1-3 6-3-2-23-4-12 8-15-3 4-4-4 4-6 6 2 3-18-13-8-8 3-8-11-10 1 1 3-24-2-11 6 1 6-16 6 6 5-9 4-8-5-3-18-9-7-3 4-7-4-2-13z","경남 하동군":"M1515 3391l0 14 5 4 10 23 11 6 5 12-2 8 5 7 1 10-3 18 4 15-3 1 5 8 3 2 1 1 1 2 0 1 3 2 1 1 10 13 4 1 2 0 1 0 26 25 5 15 0 2 0 12 17 23 15 8 3 7 6 8 15 6 1 1 5 19 10 12 2 10 0 3-3 9-1 3-1 7-3 3-2 2 0 1 0 1-3 2-1 1 0 1-1 0-1 0-2 2-1 1 0 1-3 8 8 0 10 23 6 1 5 12 6-1 2 8-4 1 4-1-1-4-1-7 12-5-2-9 5 3 6-2-5-8 12 7 1-7-4-3 5 2 1-6 3 4 2 12 22-1 6-2 2-6 2 4 1-4 7-1 4-15 8 0-4-11 6-2 3 4-1-8 5 0-7-4 4 0-2-4 5-17 1-28 5-7-8-15-5-1-2-8-5-6-7 0-3-8 7-1 0-7 6-3-8-9 9-14-20-9-6-16 16-11 9 9 10-2 6 5 7-8 0-15-11-10-13-6-11-13 0-11-5-8 1-12-2-10 5-12-15-1 1-6-6-3-10 11 1 7-8 7-3 7-7-2-9 8-39 3-17-16-3-12-6-6-31-12-12-19-1-35-5-4-15 2-5-8-14 4-16-8-11 8-2 7-15 9z","경남 산청군":"M1949 3369l-4-7-10-4-5-6 6-6-3-6 5-7-11 1-4-4 5-11-7-8-7-1-15-28-6 2-3-3-9 3-6-10-10 0-3-10-9 0-8-15-4-1 3-5-5-5-4-13 0-20-9-5-3-18-8-2-6 6-13-1-5-5 1-4-15-11-19 7 2-4-5-6 2-12-4-2-2-7 4-6-3-11-6 0-6 7-13 23-19 21-1 3 6 5 0 17-5 9-9 2 7 18-25 11 5 8-1 7-12 0 0 5 6 6-9 8 0 5-8 6-1 12-8 6 3 14-11 11-6 35-10 3-15 18-9-3 1 35 12 19 31 12 6 6 3 12 17 16 39-3 9-8 7 2 3-7 8-7-1-7 10-11 6 3-1 6 15 1-5 12 2 10 16 4 1-16 8-12 15 3 7 7 15-5 4-3 2-20 9-4 1-13 8 1 15-17 16-5 7 3 7-8-1-8 6-13 11 1 7-4z","경남 함양군":"M1550 3367l16 8 14-4 5 8 15-2 5 4 9 3 15-18 10-3 6-35 11-11-3-14 8-6 1-12 8-6 0-5 9-8-6-6 0-5 12 0 1-7-5-8 25-11-7-18 9-2 5-9 0-17-6-5 1-3 19-21 13-23-5-9-12 1 0-6 15-14 14-24 0-13 5-7-2-11 2-17-7-2-6 12-12 3-9-4-2-10-12-5-5-11-7 0-6-18-11-3-14-14-3-10-4-2-6 2-12 11-14-11-12-25-18-12-8-3-4 5-3 56-9 6-6 11-1 20-9 9 0 7-8 11 5 17 8 11-12 3-6 7-5 13 3 11-12 10-9 20 5 1 17 17 13 0-2 11 7 5-1 7 9 13 5 2 2 11-13 9 0 19 7 10 6-3 17 6-7 10-4 22-19 15-9 14 0 8-13 11 2 10 9 14z","경남 거창군":"M1614 2912l-12 10-5 10 18 12 12 25 14 11 12-11 6-2 4 2 3 10 14 14 11 3 6 18 7 0 5 11 12 5 2 10 9 4 12-3 6-12 7 2-2 17 2 11-5 7 0 13-14 24-15 14 0 6 12-1 5 9 6-7 6 0 3 11-4 6 2 7 4 2-2 12 5 6-2 4 19-7 15 11-1 4 5 5 13 1 6-6 8 2 2-5-7-7 1-16 22-20-2-8 7-19-3-16 14-2-4-12 4-5 0-6 13-9 3-10 19-8 5-17 12-5 5 10 8-11 9 0 2-7-17-10-1-18-9-5-8-22-6-6 5-9 1-15-14-10 11-9 4-11 13 0 4-7 8-4 5-14-11-9-1 1-6-1-3 3-2 2-7 2-1 3-15-5-6 1 0 1-7 0 0 1-2 1-2 2-13-9-4-8-4-7-4-6-4 5-2 2-9-3-2-5-11 0 0 1-1 1-1 2-13 0-2 0 5-3 1-5-3-7-1-6 0-1 2 0-6-4-4-8 1-2 0-1 1 0-22 6-7-6-2-6 0-4 2-7-12 6-8-2-1 9-6 7 2 9-7 5-3 10-12-2-10 14-8-5-16 8-13 13-8 1-11-7-5 9 0 8-7 14-4 0-4 16z","경남 합천군":"M1988 2923l-7-9-14 2-7-5-6-14 1-19-9-2-12-8-5 1-5 14-8 4-4 7-13 0-4 11-11 9 14 10-1 15-5 9 6 6 8 22 9 5 1 18 17 10-2 7-9 0-8 11-5-10-12 5-5 17-19 8-3 10-13 9 0 6-4 5 4 12-14 2 3 16-7 19 2 8-22 20-1 16 7 7-2 5 3 18 9 5 0 20 4 13 5 5-3 5 4 1 8 15 9 0 3 10 10 0 6 10 9-3 3 3 6-2 15 28 7 1 7 8-5 11 13 2 11-14 12 10 1-16 14 2 35-13 1-13-5-7 13-13 6-28 7-2-13-13 8-9 22-11 14 1 5-3 4-13 19-2 2-5 16 0 7 9 15-2 8 9 8-2 4 3 7-4-3-11 9 1-23-23-1-14 5-13 2-17-6-23 2-6 8-3-2-16-8-16-23-2-14-8-6-1-2 5-13-1-3 5-11 4-17-12-4 4-1 10-5 2-23-5-13-14-19 4-1-12 3-7 13 0 4-7 16-4-5-52-4-2-3-14-20-11z","제주 제주시":"M1019 5181l-7-7-3 1-2 5 2 2-8 11 2 12 17 6 2-8 4-2-5-14 6-2-11 2zM970 5185l3-6-10-6-18-4-8 6-8-7-8-2-10-9-1-16-11-2-13 6-15-11-4 5 0-4-10-1 0 7-4 2-14-3 5 4-6 1-7-6-8 3-3 4-14 1-8 5-9-4-3 7-6 2-11-10-4 4 2-4-5-3-4 10-4 1 0 9-17-2-8 3-5-3-10 13-8-3-8 4-3-4-3 6-7 1 4-3-6-1-4-5 1 7-9 2 0 4-11-3-3 4-16-5-7 4-2 6-14 2-2 6-8-1-1 7-20 1-22 13-12-6-13 11-12 0-13 11-21-3-4 4 3 6-9 13-17 5-5 7-8-2 1 13-3-1-2 7-4 1 4 0 2-6 2 6-5 4-3-3 5 7-5 0-2 8-11 6-2 6-9-1-15 22-17 9-3 13-10 3-5 9 4 3-3 6 4 2 1 6-4 10 3 8-5 8 6 8 2-2 1 0 0-1-1 0 0-1 0-2 5-2 12-3 0-2 0-1 0-1 12 5 7 3 6 3 1 0 0 1 5 2 7 8 3 2 1 1-1-4 0-1 0-6 1-2 3-3 2-2 24-9 0-1 1-2 1 0 0-1 9-11 4-7 1-1 3-2 13-2 1 1 2-1 1 0 6-8 3-4 3-4 3 0 4 2 1 0 12 0 2 0 6-5 1-1 4 0 11 3 31 3 0-1 4-7 0-2 0-1 0-2 0-1 9-4 21 2 7-3 5 5 8-5 6 2 2-1 16-3 20-12 4 1 1 0 12 1 12-2 14-8 14-3 0-1 1-1 0-1 6-6 16-1 0-1 6-6 7 2 5-4 2-2 19-14 25-7 5 6 9 1 9-1 11-8 1-2 9-8 12-2 2-2 0-1 15-3 1-4 1-2 26-13 12-9 10-6 3 1 8-3 3 0 2-5 5-1 2-17-6-5-5 1z","제주 서귀포시":"M378 5417l0 8 8 7 3 8 17 14 13 3 12 8 6 14 5 3 3-2 4 13 3 0-3-3 5 1-1 9 8 6 11-7 3 5 5-1-4-8 7-18 24-18 4 2 2 4-6 3 13-4 13 2 1-3 4 8 34-16 8 1 8 9 23-6 4 4 0 6 9 8 15-10 5 4 10-1 8-11 16-1 3 3 6-2 10 6-4-4 2-4 7 7-2 3 3-3-2-7 7-2 18 11 15-8 1-8 17-7 1-9 15-3-2-5 16 7 1-4 17 0 27-11 7 4 18-14 1-7 10-8 11 4 11-3 2 4 7-6 5 3 11-4 6-10 4-1 1-5-4-1-1-7 10-5 3-9 7-7 2-18 10-12 19-7 1-7-4-4 12-25-2-7 7 0-1 8 5 3 6-6-9-7-3-8 8-16 12 4-8-8-1-14 0 4-5 0 2 10-7 8-2-9 3-7-3 3-6-4-1-6-6 0-2-4-3 0-8 3-3-1-3 4-7 2-12 9-26 13-1 2-1 4-15 3 0 1-2 2-12 2-9 8-1 2-11 8-9 1-9-1-5-6-25 7-19 14-2 2-5 4-7-2-6 6 0 1-16 1-6 6 0 1-1 1 0 1-14 3-14 8-12 2-12-1-1 0-4-1-20 12-16 3-2 1-6-2-8 5-5-5-7 3-21-2-9 4 0 1 0 2 0 1 0 2-4 7 0 1-31-3-11-3-4 0-1 1-6 5-2 0-12 0-1 0-4-2-3 0-3 4-3 4-6 8-1 0-2 1-1-1-13 2-3 2-1 1-4 7-9 11 0 1-1 0-1 2 0 1-24 9-2 2-3 3-1 2 0 6 0 1 1 4-1-1-3-2-7-8-5-2 0-1-1 0-6-3-7-3-12-5 0 1 0 1 0 2-12 3-5 2 0 2 0 1 1 0 0 1-1 0z","인천 검단구":"M828 1108l-1-1-1-1-4-4-1-1-1 0 0-1-6-5-4 2 0-2 1-1 1-4-1-2-1 0-4-5-2-1-14-12-2 0-9-6-1 0-8-2-2 3-2 4-1 1-1 2-1 0-4 0-3 8-2 1-1 0-1 1 0 1 0 1 0 1 0 1-3 7 0 1-2 3-2 1-6-2 0-1-19 12-14 5 10 20 90 0 0-1 0-4-13-4-1-7 26 6 4-9z","인천 서해구":"M796 1228l-2-2 5-5 0-4 8-2-5-7 1-1-2-1 0-1-3-4 3-3-8-15 5-7-4-11 6-1 3-6 9 0 5-11-10-6 3-6-4-3-90 0 4 7 7-1 5 8-9 5 2 16 3 0 2 37 15 0 6-4 0-4 7 0 1 8 1 1 26 19 3 1 3 1z"};
+</script>
+<script>
+/* 시군구와 중심 좌표(위도,경도). 중심 주변의 임의 지점에서 거리뷰를 찾는다. */
+const DATA = {
+  "서울": "종로구,37.58,126.98 중구,37.56,126.99 용산구,37.53,126.98 성동구,37.56,127.04 광진구,37.54,127.08 동대문구,37.58,127.05 중랑구,37.60,127.09 성북구,37.60,127.02 강북구,37.64,127.02 도봉구,37.66,127.04 노원구,37.65,127.07 은평구,37.61,126.93 서대문구,37.58,126.94 마포구,37.56,126.91 양천구,37.52,126.86 강서구,37.55,126.84 구로구,37.49,126.87 금천구,37.46,126.90 영등포구,37.52,126.91 동작구,37.50,126.95 관악구,37.47,126.95 서초구,37.48,127.02 강남구,37.50,127.05 송파구,37.51,127.11 강동구,37.54,127.14",
+  "부산": "중구,35.106,129.032 서구,35.10,129.02 동구,35.13,129.05 영도구,35.09,129.07 부산진구,35.16,129.05 동래구,35.20,129.08 남구,35.13,129.09 북구,35.21,129.01 해운대구,35.17,129.16 사하구,35.10,128.97 금정구,35.24,129.09 강서구,35.16,128.93 연제구,35.18,129.08 수영구,35.16,129.11 사상구,35.15,128.99 기장군,35.24,129.21",
+  "대구": "중구,35.87,128.60 동구,35.88,128.64 서구,35.87,128.56 남구,35.84,128.60 북구,35.90,128.58 수성구,35.85,128.64 달서구,35.83,128.53 달성군,35.74,128.45 군위군,36.24,128.57",
+  "인천": "제물포구,37.47,126.64 영종구,37.49,126.54 미추홀구,37.46,126.66 연수구,37.41,126.67 남동구,37.44,126.73 부평구,37.50,126.72 계양구,37.54,126.74 서해구,37.54,126.67 검단구,37.60,126.67 강화군,37.73,126.48 옹진군,37.25,126.48",
+  "대전": "동구,36.33,127.44 중구,36.32,127.42 서구,36.35,127.38 유성구,36.36,127.35 대덕구,36.37,127.42",
+  "울산": "중구,35.57,129.33 남구,35.54,129.33 동구,35.51,129.42 북구,35.59,129.36 울주군,35.55,129.14",
+  "세종": "세종시,36.50,127.27",
+  "경기": "수원시,37.27,127.02 성남시,37.42,127.13 의정부시,37.74,127.05 안양시,37.39,126.95 부천시,37.50,126.77 광명시,37.47,126.87 평택시,37.01,127.09 동두천시,37.90,127.06 안산시,37.32,126.83 고양시,37.66,126.83 과천시,37.43,126.99 구리시,37.59,127.13 남양주시,37.64,127.22 오산시,37.15,127.08 시흥시,37.38,126.80 군포시,37.36,126.94 의왕시,37.35,126.97 하남시,37.54,127.21 용인시,37.24,127.18 파주시,37.76,126.78 이천시,37.27,127.44 안성시,37.01,127.28 김포시,37.62,126.72 화성시,37.20,126.83 광주시,37.41,127.26 양주시,37.79,127.05 포천시,37.89,127.20 여주시,37.30,127.64 연천군,38.10,127.07 가평군,37.83,127.51 양평군,37.49,127.49",
+  "강원": "춘천시,37.88,127.73 원주시,37.34,127.92 강릉시,37.75,128.88 동해시,37.52,129.11 태백시,37.16,128.99 속초시,38.20,128.58 삼척시,37.44,129.16 홍천군,37.70,127.89 횡성군,37.49,127.99 영월군,37.18,128.46 평창군,37.37,128.39 정선군,37.38,128.66 철원군,38.15,127.31 화천군,38.11,127.71 양구군,38.11,127.99 인제군,38.07,128.17 고성군,38.38,128.46 양양군,38.08,128.62",
+  "충북": "청주시,36.64,127.49 충주시,36.99,127.93 제천시,37.13,128.19 보은군,36.49,127.73 옥천군,36.31,127.57 영동군,36.18,127.78 증평군,36.79,127.58 진천군,36.86,127.44 괴산군,36.82,127.79 음성군,36.94,127.69 단양군,36.98,128.37",
+  "충남": "천안시,36.82,127.15 공주시,36.45,127.12 보령시,36.35,126.60 아산시,36.79,127.00 서산시,36.78,126.45 논산시,36.19,127.10 계룡시,36.27,127.25 당진시,36.89,126.63 금산군,36.11,127.49 부여군,36.28,126.91 서천군,36.08,126.69 청양군,36.46,126.80 홍성군,36.60,126.66 예산군,36.68,126.85 태안군,36.75,126.30",
+  "전북": "전주시,35.82,127.13 군산시,35.97,126.74 익산시,35.95,126.96 정읍시,35.57,126.86 남원시,35.42,127.39 김제시,35.80,126.88 완주군,35.90,127.18 진안군,35.79,127.42 무주군,36.01,127.66 장수군,35.65,127.52 임실군,35.62,127.29 순창군,35.37,127.14 고창군,35.44,126.70 부안군,35.73,126.73",
+  "전남광주": "동구,35.14,126.93 서구,35.15,126.88 남구,35.13,126.90 북구,35.18,126.91 광산구,35.15,126.79 목포시,34.81,126.39 여수시,34.76,127.66 순천시,34.95,127.49 나주시,35.02,126.71 광양시,34.94,127.70 담양군,35.32,126.99 곡성군,35.28,127.29 구례군,35.20,127.46 고흥군,34.61,127.28 보성군,34.77,127.08 화순군,35.06,126.99 장흥군,34.68,126.91 강진군,34.64,126.77 해남군,34.57,126.60 영암군,34.80,126.70 무안군,34.99,126.48 함평군,35.07,126.52 영광군,35.28,126.51 장성군,35.30,126.78 완도군,34.32,126.74 진도군,34.48,126.26 신안군,34.86,126.32",
+  "경북": "포항시,36.02,129.36 경주시,35.84,129.21 김천시,36.12,128.12 안동시,36.57,128.73 구미시,36.12,128.34 영주시,36.81,128.62 영천시,35.97,128.94 상주시,36.41,128.16 문경시,36.59,128.19 경산시,35.82,128.74 의성군,36.35,128.70 청송군,36.44,129.06 영양군,36.67,129.11 영덕군,36.42,129.36 청도군,35.65,128.73 고령군,35.73,128.26 성주군,35.92,128.28 칠곡군,36.00,128.40 예천군,36.66,128.45 봉화군,36.89,128.73 울진군,36.99,129.40 울릉군,37.49,130.90",
+  "경남": "창원시,35.23,128.67 진주시,35.18,128.11 통영시,34.85,128.43 사천시,35.00,128.06 김해시,35.24,128.88 밀양시,35.50,128.75 거제시,34.88,128.62 양산시,35.34,129.04 의령군,35.32,128.26 함안군,35.27,128.41 창녕군,35.54,128.49 고성군,34.97,128.32 남해군,34.84,127.89 하동군,35.07,127.75 산청군,35.42,127.87 함양군,35.52,127.73 거창군,35.69,127.91 합천군,35.57,128.17",
+  "제주": "제주시,33.49,126.53 서귀포시,33.26,126.56",
+};
+// 거리뷰 주소가 2026년 7월 개편 전 이름으로 올 때를 위한 옛 구 이름
+const OLD_NAMES = { "인천 제물포구": ["중구", "동구"], "인천 영종구": ["중구"], "인천 서해구": ["서구"], "인천 검단구": ["서구"] };
+
+const PLACES = Object.entries(DATA).flatMap(([sido, s]) => s.split(" ").map(p => {
+  const [name, lat, lng] = p.split(",");
+  return { key: `${sido} ${name}`, sido, name, at: [+lat, +lng], radius: name.endsWith("구") ? 2.5 : name.endsWith("군") ? 9 : 7 };
+}));
+const SIDOS = Object.keys(DATA);
+const SIDO_LABEL = { "서울": [37.57,127.0], "부산": [35.19,129.05], "대구": [35.83,128.56], "인천": [37.6,126.52], "대전": [36.34,127.4], "울산": [35.55,129.25], "세종": [36.6,127.27], "경기": [37.2,127.25], "강원": [37.75,128.4], "충북": [36.85,127.85], "충남": [36.5,126.8], "전북": [35.7,127.1], "전남광주": [34.9,126.95], "경북": [36.35,128.85], "경남": [35.38,128.2], "제주": [33.38,126.55] };
+
+const MAX_POINTS = 5000;
+const $ = id => document.getElementById(id);
+const fmt = n => n.toLocaleString("ko-KR");
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+
+/* ────────── 지도 그림 ────────── */
+const SVG = "http://www.w3.org/2000/svg";
+const NATION = [-120, 20, 3700, 5680];
+const project = ([lat, lng]) => [(lng - 125.7) * 806.96, (38.7 - lat) * 1000];
+const SHADES = ["#03c75a", "#0bbd58", "#12cf68", "#06b552"];
+const box = {}; // key → [x1, y1, x2, y2]
+
+function paint(svg) {
+  svg.setAttribute("viewBox", NATION.join(" "));
+  return new Map(PLACES.map((p, i) => {
+    const el = document.createElementNS(SVG, "path");
+    el.setAttribute("d", SHAPES[p.key]);
+    el.setAttribute("class", "d");
+    el.style.setProperty("--g", SHADES[(i * 7) % 4]);
+    el.style.setProperty("--at", `${Math.round(project(p.at)[1] / 9)}ms`);
+    el.place = p;
+    svg.append(el);
+    return [p.key, el];
+  }));
+}
+function frame(places) {
+  if (places.length === PLACES.length) return NATION;
+  const b = places.map(p => box[p.key]);
+  const x1 = Math.min(...b.map(v => v[0])), y1 = Math.min(...b.map(v => v[1])), x2 = Math.max(...b.map(v => v[2])), y2 = Math.max(...b.map(v => v[3]));
+  const pad = Math.max(x2 - x1, y2 - y1) * .08;
+  return [x1 - pad, y1 - pad, x2 - x1 + 2 * pad, y2 - y1 + 2 * pad];
+}
+
+const shapes = paint($("korea")), dice = paint($("roulette"));
+for (const [k, el] of shapes) { const b = el.getBBox(); box[k] = [b.x, b.y, b.x + b.width, b.y + b.height]; }
+
+let focus = null, view = NATION, flight = 0;
+function fly(to) {
+  const from = view, t0 = performance.now(), id = ++flight;
+  const step = now => {
+    if (id !== flight) return;
+    const t = calm ? 1 : Math.min(1, (now - t0) / 480), e = 1 - (1 - t) ** 4;
+    view = from.map((v, i) => v + (to[i] - v) * e);
+    $("korea").setAttribute("viewBox", view.join(" "));
+    if (t < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+function label(list, size) {
+  $("korea").querySelectorAll("text").forEach(t => t.remove());
+  for (const [text, at] of list) {
+    const t = document.createElementNS(SVG, "text"), [x, y] = project(at);
+    t.setAttribute("x", x); t.setAttribute("y", y);
+    t.setAttribute("font-size", size); t.setAttribute("stroke-width", size / 5);
+    t.textContent = text;
+    $("korea").append(t);
+  }
+}
+function setFocus(sido) {
+  focus = sido;
+  const mine = PLACES.filter(p => p.sido === sido);
+  $("korea").classList.toggle("zoomed", !!sido);
+  $("zoomout").hidden = !sido;
+  for (const [, el] of shapes) el.classList.toggle("near", el.place.sido === sido);
+  if (sido) {
+    const f = frame(mine), r = $("atlas").getBoundingClientRect();
+    const unit = Math.max(f[2] / r.width, f[3] / r.height); // 화면 1px에 해당하는 지도 단위
+    label(mine.map(p => {
+      const b = box[p.key], big = p.name.endsWith("구") || !["신안군", "옹진군", "울릉군", "여수시", "통영시"].includes(p.name);
+      const c = big ? [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] : project(p.at);
+      return [p.name, [38.7 - c[1] / 1000, c[0] / 806.96 + 125.7]];
+    }), 13.5 * unit);
+    fly(f);
+    $("gu").replaceChildren(...mine.map(p => {
+      const l = document.createElement("label"), c = document.createElement("input");
+      c.type = "checkbox"; c.place = p;
+      c.onchange = () => toggle([p], c.checked);
+      l.onpointerenter = () => shapes.get(p.key).classList.add("hot");
+      l.onpointerleave = () => shapes.get(p.key).classList.remove("hot");
+      l.append(c, p.name);
+      return l;
+    }));
+  } else {
+    label($("atlas").clientHeight > 450 ? Object.entries(SIDO_LABEL) : [], 118);
+    fly(NATION);
+  }
+  $("gu-wrap").classList.toggle("open", !!sido);
+  $("gu").inert = !sido;
+  if (sido) setTimeout(() => $("gu").scrollIntoView({ block: "nearest", behavior: calm ? "auto" : "smooth" }), 320);
+  sync();
+}
+
+/* ────────── 설정 ────────── */
+let picked = new Set(PLACES.map(p => p.key));
+
+function toggle(places, on) {
+  places.forEach(p => on ? picked.add(p.key) : picked.delete(p.key));
+  sync();
+}
+for (const sido of SIDOS) {
+  const mine = PLACES.filter(p => p.sido === sido);
+  const row = document.createElement("div"), c = document.createElement("input"), b = document.createElement("button");
+  row.className = "sido"; row.sido = sido;
+  c.type = "checkbox"; c.setAttribute("aria-label", `${sido} 전체`);
+  c.onchange = () => toggle(mine, c.checked);
+  b.append(sido, document.createElement("small"));
+  b.onclick = () => setFocus(focus === sido ? null : sido);
+  row.append(c, b);
+  $("sidos").append(row);
+}
+function sync() {
+  for (const [k, el] of shapes) el.classList.toggle("on", picked.has(k));
+  for (const row of $("sidos").children) {
+    const mine = PLACES.filter(p => p.sido === row.sido), n = mine.filter(p => picked.has(p.key)).length, c = row.firstChild;
+    c.checked = n === mine.length;
+    c.indeterminate = n > 0 && n < mine.length;
+    row.classList.toggle("open", row.sido === focus);
+    row.querySelector("small").textContent = n && n < mine.length ? `${n}/${mine.length}` : mine.length;
+    row.querySelector("button").setAttribute("aria-expanded", row.sido === focus);
+  }
+  for (const c of $("gu").querySelectorAll("input")) c.checked = picked.has(c.place.key);
+  $("count").textContent = `${picked.size}곳`;
+  $("start").disabled = !picked.size;
+  save();
+}
+const clockText = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+function save() {
+  for (const id of ["rounds", "seconds"]) { const el = $(id); el.style.setProperty("--p", `${(el.value - el.min) / (el.max - el.min) * 100}%`); }
+  $("seconds").disabled = !$("timed").checked;
+  $("rounds-out").textContent = $("rounds").value;
+  $("seconds-out").textContent = $("timed").checked ? clockText(+$("seconds").value) : "없음";
+  store.set("setup", { picked: [...picked], rounds: +$("rounds").value, seconds: +$("seconds").value, timed: $("timed").checked });
+}
+$("all").onclick = () => toggle(PLACES, true);
+$("none").onclick = () => toggle(PLACES, false);
+$("zoomout").onclick = () => setFocus(null);
+$("rounds").oninput = $("seconds").oninput = $("timed").onchange = save;
+
+$("korea").onclick = e => {
+  const p = e.target.place;
+  if (!p) return focus && setFocus(null);
+  if (p.sido === focus) toggle([p], !picked.has(p.key));
+  else setFocus(p.sido);
+};
+$("atlas").onpointermove = e => {
+  const p = e.target.place, r = $("atlas").getBoundingClientRect();
+  $("tip").style.opacity = p && e.pointerType === "mouse" ? 1 : 0;
+  if (!p) return;
+  $("tip").textContent = p.sido === focus ? p.name : focus ? p.sido : p.key;
+  $("tip").style.transform = `translate(${Math.min(e.clientX - r.left + 14, r.width - 120)}px, ${e.clientY - r.top + 18}px)`;
+};
+$("key").oninput = () => notice("");
+$("atlas").onpointerleave = () => $("tip").style.opacity = 0;
+
+/* ────────── 네이버 지도 ────────── */
+let map, pano, apiReady;
+const toLatLng = ([lat, lng]) => new naver.maps.LatLng(lat, lng);
+const clientId = () => CLIENT_ID || $("key").value.trim();
+
+function loadApi() {
+  return apiReady ??= new Promise((resolve, reject) => {
+    window.onNaverReady = resolve;
+    const s = document.createElement("script");
+    s.src = `https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=${encodeURIComponent(clientId())}&submodules=panorama&callback=onNaverReady`;
+    s.onerror = () => { apiReady = null; s.remove(); reject(); };
+    document.head.append(s);
+  });
+}
+window.navermap_authFailure = () => {
+  leave();
+  $("keyrow").hidden = !!CLIENT_ID;
+  $("key").oninput = () => { store.set("clientId", clientId()); };
+  $("start").onclick = () => location.reload(); // 인증에 실패한 스크립트는 새로고침해야 다시 불러올 수 있다
+  notice("네이버 지도 인증에 실패했습니다. Client ID와 콘솔에 등록한 웹 서비스 URL을 확인하세요.");
+};
+function notice(text) { $("notice").textContent = text; $("notice").hidden = !text; }
+
+function makeMap() {
+  map = new naver.maps.Map("map", { center: new naver.maps.LatLng(36, 127.8), zoom: 7, minZoom: 6, zoomControl: false, mapDataControl: false });
+  naver.maps.Event.addListener(map, "click", e => {
+    if (phase !== "guess") return;
+    guess = [e.coord.lat(), e.coord.lng()];
+    if (guessPin) guessPin.setPosition(e.coord);
+    else guessPin = pin(guess, "추측");
+    render();
+  });
+  const ro = new ResizeObserver(resize);
+  ro.observe($("mapbox"));
+  ro.observe($("stage"));
+}
+function resize() {
+  const m = $("mapbox"), s = $("stage");
+  if (map && m.clientWidth) {
+    const c = map.getCenter();
+    map.setSize(new naver.maps.Size(m.clientWidth, m.clientHeight));
+    map.setCenter(c);
+  }
+  if (pano && s.clientWidth) pano.setSize(new naver.maps.Size(s.clientWidth, s.clientHeight));
+}
+function fit(points, maxZoom, pad = 60) {
+  resize();
+  const lat = points.map(p => p[0]), lng = points.map(p => p[1]);
+  map.fitBounds(new naver.maps.LatLngBounds(
+    new naver.maps.LatLng(Math.min(...lat), Math.min(...lng)),
+    new naver.maps.LatLng(Math.max(...lat), Math.max(...lng))
+  ), { top: pad, right: pad, bottom: pad, left: pad, maxZoom });
+}
+function pin(at, text, cls = "") {
+  return new naver.maps.Marker({
+    position: toLatLng(at), map, clickable: false,
+    icon: { content: `<div class="pin ${cls}">${text}</div>`, anchor: new naver.maps.Point(0, 0) },
+  });
+}
+
+/* ────────── 거리뷰 안에서 이동 ────────── */
+const DEG = 180 / Math.PI;
+const norm = a => ((a + 540) % 360 + 360) % 360 - 180;
+let moving = 0;
+
+// 네이버가 그린 화살표마다 시선 기준 방위각을 구한다. 화살표가 숨겨진 상태(하늘을 볼 때)면 빈 목록.
+function arrows() {
+  const all = [...document.querySelectorAll("#pano .arrow_image")];
+  if (!all.length || all[0].parentElement.parentElement.style.display === "none") return [];
+  return all.map(el => {
+    const m = new DOMMatrix(el.parentElement.style.transform);
+    return { el, rel: Math.atan2(-m.m21, Math.sign(m.m23) * Math.hypot(m.m22, m.m23)) * DEG };
+  });
+}
+// 화면 좌표가 가리키는 방위각(시선 기준)
+function bearing(x, y) {
+  const b = $("stage").getBoundingClientRect(), p = pano.getPov(), t = p.tilt / DEG;
+  const f = b.width / 2 / Math.tan(p.fov / 2 / DEG), up = b.top + b.height / 2 - y;
+  return Math.atan2(x - b.left - b.width / 2, f * Math.cos(t) - up * Math.sin(t)) * DEG;
+}
+function nearest(rel) {
+  let best = null, gap = 60;
+  for (const a of arrows()) { const d = Math.abs(norm(a.rel - rel)); if (d < gap) { gap = d; best = a.el; } }
+  return best;
+}
+function walk(rel, x, y) {
+  if (phase !== "guess" || performance.now() < moving) return;
+  const el = nearest(rel);
+  if (!el) return;
+  moving = performance.now() + 1500;
+  el.click();
+  if (!calm) {
+    const b = $("stage").getBoundingClientRect(), back = Math.abs(rel) > 90;
+    $("pano").style.transformOrigin = `${x === undefined ? 50 : (x - b.left) / b.width * 100}% ${y === undefined ? 55 : (y - b.top) / b.height * 100}%`;
+    $("pano").animate([{ transform: "none", opacity: 1 }, { transform: `scale(${back ? 1.02 : 1.14})`, opacity: .55 }], { duration: 260, easing: "ease-in", fill: "forwards", id: "walk" });
+  }
+}
+function arrived() {
+  moving = 0;
+  const run = $("pano").getAnimations().filter(a => a.id === "walk");
+  if (!run.length) return;
+  run.forEach(a => a.cancel());
+  $("pano").animate([{ transform: "scale(1.03)", opacity: .55 }, { transform: "none", opacity: 1 }], { duration: 240, easing: "ease-out" });
+}
+
+let press = null, touches = 0;
+$("stage").addEventListener("pointerdown", e => {
+  touches++;
+  press = touches === 1 && e.button === 0 ? { x: e.clientX, y: e.clientY, t: performance.now() } : null;
+}, true);
+addEventListener("pointercancel", () => { touches = 0; press = null; });
+addEventListener("pointerup", e => {
+  touches = Math.max(0, touches - 1);
+  const p = press;
+  press = null;
+  if (!p || phase !== "guess" || Math.hypot(e.clientX - p.x, e.clientY - p.y) > 6 || performance.now() - p.t > 500) return;
+  if (!(e.target instanceof Element) || !$("stage").contains(e.target) || e.target.closest(".arrow_image, a")) return;
+  const rel = bearing(e.clientX, e.clientY);
+  if (!nearest(rel)) return;
+  const r = document.createElement("div"), b = $("stage").getBoundingClientRect();
+  r.className = "ring";
+  r.style.left = `${e.clientX - b.left}px`; r.style.top = `${e.clientY - b.top}px`;
+  r.onanimationend = () => r.remove();
+  $("stage").append(r);
+  setTimeout(() => walk(rel, e.clientX, e.clientY)); // 네이버의 드래그 처리가 끝난 뒤 이동
+}, true);
+$("stage").addEventListener("pointermove", e => {
+  if (phase !== "guess" || !pano || e.buttons) return;
+  const el = e.target.closest(".arrow_image") || nearest(bearing(e.clientX, e.clientY));
+  for (const a of document.querySelectorAll("#pano .arrow_image")) a.classList.toggle("aim", a === el);
+});
+
+function turn(by) {
+  const from = pano.getPov(), t0 = performance.now(), mine = turn.id = (turn.id || 0) + 1;
+  const step = now => {
+    if (mine !== turn.id || phase !== "guess") return;
+    const t = calm ? 1 : Math.min(1, (now - t0) / 220);
+    pano.setPov({ ...from, pan: norm(from.pan + by * (1 - (1 - t) ** 3)) });
+    if (t < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+addEventListener("keydown", e => {
+  if (phase !== "guess" || e.ctrlKey || e.metaKey || e.altKey) return;
+  const act = { ArrowUp: () => walk(0), KeyW: () => walk(0), ArrowDown: () => walk(180), KeyS: () => walk(180),
+    ArrowLeft: () => turn(-30), KeyA: () => turn(-30), ArrowRight: () => turn(30), KeyD: () => turn(30),
+    Space: () => { if (guess && !e.repeat) endRound(); } }[e.code];
+  if (!act || (e.code === "Space" && e.target.closest("button"))) return;
+  e.preventDefault();
+  act();
+});
+
+/* ────────── 출제 ────────── */
+function km(a, b) {
+  const h = Math.sin((b[0] - a[0]) / DEG / 2) ** 2 +
+    Math.cos(a[0] / DEG) * Math.cos(b[0] / DEG) * Math.sin((b[1] - a[1]) / DEG / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+}
+// 울릉도는 멀리 떨어져 있어 다른 지역과 함께 고르면 범위 계산에서 뺀다
+const mainland = places => { const m = places.filter(p => p.name !== "울릉군"); return m.length ? m : places; };
+// 출제 범위의 대각선이 길수록 점수가 후하다. 대각선의 1/10만큼 틀리면 약 1,839점.
+function scoreScale(places) {
+  const m = mainland(places), lat = m.map(p => p.at[0]), lng = m.map(p => p.at[1]);
+  const diag = km([Math.min(...lat), Math.min(...lng)], [Math.max(...lat), Math.max(...lng)]) + 2 * Math.max(...m.map(p => p.radius));
+  return Math.max(1, diag / 10);
+}
+const score = d => d < 0.05 ? MAX_POINTS : Math.round(MAX_POINTS * Math.exp(-d / game.scale));
+const distText = d => d === null ? "-" : d < 1 ? `${Math.round(d * 1000)}m` : d < 10 ? `${d.toFixed(1)}km` : `${fmt(Math.round(d))}km`;
+
+function draw() { // 고른 지역을 다 쓸 때까지 같은 지역이 다시 나오지 않는다
+  if (!game.deck.length) {
+    game.deck = [...game.places];
+    for (let i = game.deck.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [game.deck[i], game.deck[j]] = [game.deck[j], game.deck[i]];
+    }
+  }
+  return game.deck.pop();
+}
+function pointNear(p, radius) {
+  const dist = radius * Math.sqrt(Math.random()), ang = Math.random() * 2 * Math.PI;
+  return [p.at[0] + dist * Math.cos(ang) / 111, p.at[1] + dist * Math.sin(ang) / (111 * Math.cos(p.at[0] / DEG))];
+}
+function inside(p, address) {
+  const words = address.split(/\s+/);
+  if (p.sido === "세종") return !/^\S+[도시]\s/.test(address) || address.startsWith("세종");
+  if (!words.some(w => /.[시군구]$/.test(w))) return true; // 주소로 판단할 수 없음
+  return [p.name, ...(OLD_NAMES[p.key] || [])].some(n => words.includes(n));
+}
+// 네이버는 요청 지점 300m 안에서 가장 가까운 거리뷰를 연다
+function openPano(at) {
+  return new Promise(resolve => {
+    let timer, subs = [];
+    const finish = v => { clearTimeout(timer); naver.maps.Event.removeListener(subs); resolve(v); };
+    const check = () => { // 늦게 온 이전 요청의 결과는 거리로 거른다
+      const loc = pano.getLocation();
+      if (!loc || !loc.coord) return;
+      const coord = [loc.coord.lat(), loc.coord.lng()];
+      if (km(at, coord) < 0.5) finish({ coord, panoId: loc.panoId, address: loc.address || "" });
+    };
+    if (pano) pano.setPosition(toLatLng(at));
+    else {
+      pano = new naver.maps.Panorama("pano", {
+        position: toLatLng(at), flightSpot: false,
+        logoControlOptions: { position: naver.maps.Position.BOTTOM_RIGHT }, // 왼쪽 아래 지도에 로고가 가리지 않게
+      });
+      naver.maps.Event.addListener(pano, "pano_changed", arrived);
+      resize();
+    }
+    subs = [
+      naver.maps.Event.addListener(pano, "pano_status", s => s === "ERROR" ? finish(null) : setTimeout(check, 300)),
+      naver.maps.Event.addListener(pano, "pano_changed", check),
+    ];
+    timer = setTimeout(() => finish(null), 5000);
+  });
+}
+async function findPano(mine) {
+  for (let i = 0; i < 6; i++) {
+    const place = draw();
+    for (let n = 0; n < 8; n++) {
+      const found = await openPano(pointNear(place, place.radius * (1 - n / 10)));
+      if (mine !== token) return null;
+      if (found && inside(place, found.address)) return { ...found, address: found.address || place.key };
+      await wait(100);
+      if (mine !== token) return null;
+    }
+  }
+  return null;
+}
+
+/* ────────── 진행 ────────── */
+let game;               // { places, rounds, seconds, scale, deck, log }
+let phase = "setup";    // setup | loading | guess | result | final | error
+let token = 0;          // 올리면 진행 중이던 탐색과 연출이 무효가 된다
+let answer, startPov, guess, guessPin, overlays = [];
+let deadline, ticker, spinner;
+
+$("start").onclick = async () => {
+  if (!clientId()) { $("key").focus(); return notice("Client ID를 입력하세요."); }
+  store.set("clientId", clientId());
+  notice("");
+  const places = PLACES.filter(p => picked.has(p.key));
+  game = { places, rounds: +$("rounds").value, seconds: $("timed").checked ? +$("seconds").value : 0, scale: scoreScale(places), deck: [], log: [] };
+  $("game").hidden = false;
+  $("game").dataset.view = "guess";
+  phase = "loading";
+  cover("라운드 1", true);
+  render();
+  const mine = ++token;
+  setTimeout(() => { if (phase !== "setup") $("setup").hidden = true; }, 200);
+  try { await loadApi(); }
+  catch {
+    if (mine !== token) return;
+    leave();
+    return notice("네이버 지도를 불러오지 못했습니다. 인터넷 연결을 확인하세요.");
+  }
+  if (mine !== token) return;
+  if (!map) makeMap();
+  nextRound();
+};
+
+function leave() {
+  token++;
+  stopTimer();
+  clearInterval(spinner);
+  phase = "setup";
+  if (map) clearMap();
+  $("game").hidden = true;
+  $("setup").hidden = false;
+}
+
+async function nextRound() {
+  const mine = ++token;
+  phase = "loading";
+  guess = answer = null;
+  cover(`라운드 ${game.log.length + 1}`, true);
+  render();
+  const shown = wait(calm ? 0 : 900);
+  await wait(160); // 화면이 덮인 뒤에 뒤쪽을 바꾼다
+  if (mine !== token) return;
+  $("game").dataset.view = "guess";
+  clearMap();
+  fit(mainland(game.places).map(p => p.at), 12, 14);
+
+  const found = await findPano(mine);
+  if (mine !== token) return;
+  if (!found) {
+    phase = "error";
+    return cover("거리뷰를 불러오지 못했습니다", false);
+  }
+  answer = found;
+  startPov = { pan: Math.floor(Math.random() * 360) - 180, tilt: -4, fov: 100 };
+  pano.setPov(startPov);
+  await Promise.all([shown, wait(350)]);
+  if (mine !== token) return;
+  phase = "guess";
+  cover("");
+  if (!calm) $("stage").animate([{ transform: "scale(1.12)" }, { transform: "none" }], { duration: 800, easing: "cubic-bezier(.2,.8,.2,1)" });
+  startTimer();
+  render();
+}
+
+function endRound() {
+  if (phase !== "guess") return;
+  stopTimer();
+  const mine = ++token;
+  const d = guess ? km(guess, answer.coord) : null;
+  const r = { guess, coord: answer.coord, address: answer.address, d, pts: d === null ? 0 : score(d) };
+  game.log.push(r);
+  phase = "result";
+  $("game").dataset.view = "result";
+  clearMap();
+  $("where-label").textContent = guess ? "정답" : "시간 초과 · 정답";
+  $("addr").textContent = r.address;
+  $("dist").textContent = distText(d);
+  $("next").textContent = game.log.length < game.rounds ? "다음 라운드" : "최종 결과";
+  $("fill").style.transition = "none";
+  $("fill").style.width = 0;
+  $("fill").offsetWidth;
+  $("fill").style.transition = "";
+  $("fill").style.width = `${r.pts / MAX_POINTS * 100}%`;
+  countUp($("pts"), r.pts, 1100);
+  fit(guess ? [r.guess, r.coord] : [r.coord], 15, 90);
+  if (r.guess) overlays.push(pin(r.guess, "추측"));
+  setTimeout(() => {
+    if (mine !== token) return;
+    overlays.push(pin(r.coord, "정답", "answer"));
+    if (r.guess) overlays.push(line(r));
+  }, calm || !guess ? 0 : 450);
+  render();
+  $("next").focus({ preventScroll: true });
+}
+
+function showFinal() {
+  token++;
+  phase = "final";
+  $("game").dataset.view = "final";
+  clearMap();
+  const spots = r => r.guess ? [r.guess, r.coord] : [r.coord];
+  game.log.forEach((r, i) => {
+    if (r.guess) overlays.push(line(r), pin(r.guess, i + 1));
+    overlays.push(pin(r.coord, `${i + 1} 정답`, "answer"));
+  });
+  fit(game.log.flatMap(spots), 15);
+  countUp($("final"), sum(), 1400);
+  $("outof").textContent = `${fmt(game.rounds * MAX_POINTS)}점 만점`;
+  $("log").replaceChildren(...game.log.map((r, i) => {
+    const tr = document.createElement("tr");
+    tr.style.animationDelay = `${.15 + i * .06}s`;
+    tr.onclick = () => fit(spots(r), 15);
+    for (const t of [i + 1, r.address, distText(r.d), fmt(r.pts)]) {
+      const td = tr.insertCell();
+      td.textContent = td.title = t;
+    }
+    return tr;
+  }));
+  render();
+}
+
+const sum = () => game.log.reduce((s, r) => s + r.pts, 0);
+function countUp(el, to, ms) {
+  const t0 = performance.now(), id = el.run = (el.run || 0) + 1;
+  const step = now => {
+    if (id !== el.run) return;
+    const t = calm ? 1 : Math.min(1, Math.max(0, now - t0) / ms);
+    el.textContent = fmt(Math.round(to * (1 - (1 - t) ** 4)));
+    if (t < 1) requestAnimationFrame(step);
+  };
+  step(t0);
+}
+const line = r => new naver.maps.Polyline({ map, path: [toLatLng(r.guess), toLatLng(r.coord)], strokeColor: "#15191c", strokeWeight: 3, strokeStyle: "shortdash", clickable: false });
+function clearMap() {
+  overlays.forEach(o => o.setMap(null));
+  overlays = [];
+  if (guessPin) guessPin.setMap(null);
+  guessPin = null;
+}
+
+/* 남은 시간은 종료 시각 기준으로 계산해 탭이 뒤로 가도 밀리지 않는다 */
+function startTimer() {
+  stopTimer();
+  if (!game.seconds) return;
+  deadline = performance.now() + game.seconds * 1000;
+  ticker = setInterval(tick, 100);
+  tick();
+}
+function stopTimer() { clearInterval(ticker); }
+function tick() {
+  const left = Math.max(0, deadline - performance.now());
+  showTime(left / 1000);
+  if (!left) endRound();
+}
+function showTime(s) {
+  $("time").textContent = clockText(Math.ceil(s));
+  $("fuse").style.transform = `scaleX(${s / game.seconds})`;
+  $("clock").classList.toggle("low", phase === "guess" && s <= 10);
+}
+
+/* 라운드 사이 화면: 고른 지역들 위로 불빛이 옮겨 다닌다 */
+function cover(text, spin) {
+  clearInterval(spinner);
+  $("cover").classList.toggle("on", !!text);
+  if (!text) return;
+  $("msg").textContent = text;
+  $("cover-btns").hidden = spin;
+  $("roulette").style.display = spin ? "" : "none";
+  if (!spin) return;
+  $("roulette").setAttribute("viewBox", frame(game.places).join(" "));
+  const on = new Set(game.places.map(p => p.key));
+  for (const [k, el] of dice) el.setAttribute("class", on.has(k) ? "d on" : "d");
+  let last;
+  const hop = () => {
+    last?.classList.remove("hit");
+    last = dice.get(game.places[Math.floor(Math.random() * game.places.length)].key);
+    last.classList.add("hit");
+  };
+  hop();
+  if (!calm) spinner = setInterval(hop, 110);
+}
+function render() {
+  $("clock").hidden = !game.seconds;
+  if (game.seconds && phase === "loading") showTime(game.seconds);
+  $("round").textContent = `${Math.min(game.rounds, game.log.length + (phase === "result" ? 0 : 1))}/${game.rounds}`;
+  $("total").textContent = fmt(sum());
+  $("confirm").disabled = !(phase === "guess" && guess);
+  $("confirm").textContent = guess ? "확정" : "지도에서 위치 선택";
+}
+
+$("confirm").onclick = () => { if (guess) endRound(); };
+$("next").onclick = () => game.log.length < game.rounds ? nextRound() : showFinal();
+$("again").onclick = () => { game.log = []; game.deck = []; nextRound(); };
+$("home").onclick = () => { if (phase === "guess") pano.setPanoIdWithPov(answer.panoId, startPov); };
+$("retry").onclick = nextRound;
+$("reset").onclick = $("back").onclick = leave;
+$("exit").onclick = () => { if (confirm("게임을 끝내고 설정으로 돌아갈까요?")) leave(); };
+
+/* ────────── 시작 ────────── */
+{
+  const s = store.get("setup") || {};
+  if (Array.isArray(s.picked)) picked = new Set(PLACES.map(p => p.key).filter(k => s.picked.includes(k)));
+  $("rounds").value = s.rounds || 5;
+  $("seconds").value = s.seconds || 120;
+  $("timed").checked = s.timed ?? true;
+  const saved = store.get("clientId");
+  $("key").value = saved || "";
+  $("keyrow").hidden = !!(CLIENT_ID || saved);
+  setFocus(null);
+}
+</script>
+</body>
+</html>
