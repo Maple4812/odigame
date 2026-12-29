@@ -107,6 +107,7 @@ input[type=range]:disabled { opacity: .3; cursor: default; }
 @keyframes ring { from { transform: scale(.25); opacity: 1; } to { transform: scale(1.15); opacity: 0; } }
 
 #cover { position: absolute; inset: 0; z-index: 350; overflow: hidden; background: var(--ink); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; text-align: center; padding: 24px; opacity: 0; visibility: hidden; transition: opacity .45s, visibility 0s .45s; }
+#cover:not(.on) { pointer-events: none; }
 #cover.on { opacity: 1; visibility: visible; transition: opacity .15s; }
 #roulette { height: min(54vh, 520px); width: min(80vw, 520px); overflow: visible; }
 #msg, #cover-btns { position: relative; }
@@ -575,14 +576,15 @@ function settle() {
 let press = null, touches = 0;
 $("stage").addEventListener("pointerdown", e => {
   touches++;
-  press = touches === 1 && e.button === 0 ? { x: e.clientX, y: e.clientY, t: performance.now() } : null;
+  press = touches === 1 && e.button === 0 ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null;
+  if (pano) settle();
 }, true);
 addEventListener("pointercancel", () => { touches = 0; press = null; });
 addEventListener("pointerup", e => {
   touches = Math.max(0, touches - 1);
   const p = press;
   press = null;
-  if (!p || phase !== "guess" || Math.hypot(e.clientX - p.x, e.clientY - p.y) > 6 || performance.now() - p.t > 500) return;
+  if (!p || phase !== "guess" || Math.hypot(e.clientX - p.x, e.clientY - p.y) > 6 || e.timeStamp - p.t > 500) return;
   if (!(e.target instanceof Element) || !$("stage").contains(e.target) || e.target.closest(".arrow_image, a")) return;
   const rel = bearing(e.clientX, e.clientY);
   if (!nearest(rel)) return;
