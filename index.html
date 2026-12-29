@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>어디게</title>
+<title>어디게임</title>
 <script>
 // 네이버 클라우드 > Maps > Application의 Client ID.
 // 비워 두면 첫 화면에서 한 번 입력받아 이 브라우저에 저장한다.
@@ -41,7 +41,7 @@ input[type=checkbox]:checked { background-color: var(--green); border-color: var
 input[type=checkbox]:indeterminate { background-color: var(--green); border-color: var(--green); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' stroke='%2306210f' stroke-width='2.2'%3E%3Cpath d='M2.5 6h7'/%3E%3C/svg%3E"); }
 
 /* ── 설정 ── */
-#setup { position: fixed; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr) 432px; }
+#setup { position: fixed; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr) 472px; }
 #atlas { position: relative; overflow: hidden; }
 #korea { position: absolute; inset: 0; width: 100%; height: 100%; }
 .d { fill: var(--land); stroke: var(--sea); stroke-width: 1; vector-effect: non-scaling-stroke; transition: fill .25s, opacity .3s; }
@@ -57,41 +57,66 @@ input[type=checkbox]:indeterminate { background-color: var(--green); border-colo
 #tip { position: absolute; left: 0; top: 0; padding: 4px 10px; background: var(--ink); color: #fff; font-size: 14px; font-weight: 600; pointer-events: none; white-space: nowrap; opacity: 0; transition: opacity .12s; }
 
 #side { background: #fff; display: flex; flex-direction: column; min-height: 0; box-shadow: -1px 0 0 var(--line); }
-#side h1 { padding: 26px 28px 18px; font-size: 34px; line-height: 1; font-weight: 800; letter-spacing: -2px; }
-#pick { flex: 1; min-height: 0; overflow-y: auto; padding: 0 28px 20px; }
-.head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 10px; }
-h2 { font-size: 16px; font-weight: 700; }
-#count { margin-right: auto; font-weight: 700; color: #00873c; }
-.head button { font-size: 14px; color: var(--sub); }
-.head button:hover { color: var(--ink); }
-#sidos { display: grid; grid-template-columns: repeat(3, 1fr); border: solid var(--line); border-width: 1px 0 0 1px; }
-.sido { display: flex; align-items: center; border: solid var(--line); border-width: 0 1px 1px 0; padding-left: 12px; transition: background .15s; }
-.sido button { flex: 1; min-width: 0; height: 44px; padding: 0 10px 0 9px; display: flex; justify-content: space-between; align-items: center; text-align: left; font-weight: 600; }
-.sido small { font-size: 12.5px; font-weight: 500; color: var(--sub); }
-.sido:hover { background: #f5f7f8; }
-.sido.open { background: var(--ink); color: #fff; }
-.sido.open small { color: #aab3ba; }
-#gu-wrap { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .3s var(--out); }
-#gu-wrap.open { grid-template-rows: 1fr; }
-#gu { overflow: hidden; display: grid; grid-template-columns: repeat(3, 1fr); }
-#gu label { display: flex; align-items: center; gap: 8px; height: 34px; padding-left: 12px; font-size: 14.5px; }
-#gu label:first-child, #gu label:nth-child(2), #gu label:nth-child(3) { margin-top: 10px; }
-#gu label:hover { background: #f5f7f8; }
+#side h1 { padding: 34px 36px 26px; font-size: 44px; line-height: 1; font-weight: 800; letter-spacing: -3px; }
+#side h1 span { color: var(--green); }
+#pick { flex: 1; min-height: 0; overflow: hidden auto; padding: 0 36px 24px; }
+.head { display: flex; align-items: center; gap: 8px; height: 36px; margin-bottom: 12px; }
+h2 { font-size: 18px; font-weight: 700; letter-spacing: -.5px; }
+.head .n { margin-right: auto; font-size: 18px; font-weight: 700; color: #00873c; }
+.head button { height: 32px; padding: 0 12px; font-size: 14px; font-weight: 600; background: #f0f3f5; border-radius: 4px; transition: background .15s; }
+.head button:hover { background: #e2e7ea; }
+#up { width: 32px; padding: 0; display: grid; place-items: center; }
 
-#opts { border-top: 1px solid var(--line); padding: 16px 28px 24px; }
-.opt { display: grid; grid-template-columns: 104px 1fr 62px; align-items: center; height: 44px; font-weight: 600; }
-.opt output { text-align: right; font-weight: 700; }
-.opt label { display: flex; align-items: center; gap: 8px; }
-input[type=range] { appearance: none; width: 100%; height: 24px; background: linear-gradient(var(--ink), var(--ink)) 0 50% / var(--p, 0%) 4px no-repeat, linear-gradient(var(--line), var(--line)) 0 50% / 100% 4px no-repeat; cursor: pointer; }
-input[type=range]::-webkit-slider-thumb { appearance: none; width: 12px; height: 24px; background: var(--ink); border-radius: 2px; transition: transform .15s var(--out); }
-input[type=range]::-moz-range-thumb { width: 12px; height: 24px; background: var(--ink); border: 0; border-radius: 2px; }
-input[type=range]:active::-webkit-slider-thumb { transform: scaleY(1.2); }
+#list, #detail { animation: from-left .32s var(--out); }
+#detail { animation-name: from-right; }
+@keyframes from-left { from { transform: translateX(-24px); opacity: 0; } }
+@keyframes from-right { from { transform: translateX(24px); opacity: 0; } }
+.zone { display: grid; grid-template-columns: 68px 1fr; padding: 10px 0; border-top: 1px solid #eceff1; }
+.zone:last-child { padding-bottom: 0; }
+.zone > button { align-self: start; height: 44px; text-align: left; font-size: 14px; font-weight: 600; color: var(--sub); }
+.zone > button:hover { color: var(--ink); }
+.zone > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+/* 고른 비율만큼 왼쪽부터 색이 찬다 */
+.sido { position: relative; display: flex; align-items: center; height: 44px; padding-left: 10px; border-radius: 4px; background: #f0f3f5; overflow: hidden; }
+.sido::before { content: ""; position: absolute; inset: 0; background: #c9f5da; transform: scaleX(var(--f, 0)); transform-origin: left; transition: transform .35s var(--out); }
+.sido > * { position: relative; }
+.sido button { flex: 1; min-width: 0; height: 100%; padding: 0 10px 0 8px; display: flex; justify-content: space-between; align-items: center; font-weight: 700; white-space: nowrap; }
+.sido small { font-size: 12.5px; font-weight: 500; color: #56605f; }
+.sido.wide { grid-column: span 2; }
+.sido:hover { box-shadow: inset 0 0 0 1.5px var(--ink); }
+
+#gu { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+#gu label { position: relative; display: grid; place-items: center; height: 42px; border-radius: 4px; background: #f0f3f5; font-weight: 600; color: var(--sub); transition: background .18s, color .18s, transform .18s var(--out); }
+#gu label:hover { box-shadow: inset 0 0 0 1.5px var(--ink); }
+#gu label:active { transform: scale(.96); }
+#gu label:has(:checked) { background: var(--green); color: var(--on-green); }
+#gu label:has(:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+#gu input { position: absolute; opacity: 0; pointer-events: none; }
+
+#opts { padding: 0 36px 32px; }
+#dials { display: grid; grid-template-columns: 1fr 1fr; border: solid var(--ink); border-width: 2px 0 0; }
+.dial { padding: 14px 0 18px; }
+.dial + .dial { padding-left: 24px; border-left: 1px solid var(--line); }
+.dial:first-child { padding-right: 24px; }
+.dial .name { display: flex; justify-content: space-between; align-items: center; height: 24px; font-size: 14px; font-weight: 600; color: var(--sub); }
+.dial output { display: block; margin: 4px 0 10px; font-size: 44px; line-height: 50px; font-weight: 800; letter-spacing: -2px; transition: color .2s; }
+.dial.off output { color: #b4bcc3; }
+input[type=checkbox].switch { width: 40px; height: 24px; border: 0; border-radius: 12px; background: #c3cad0; background-image: none; position: relative; transition: background-color .2s; }
+.switch::before { content: ""; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px; border-radius: 50%; background: #fff; transition: transform .22s var(--out); }
+input[type=checkbox].switch:checked { background-color: var(--green); background-image: none; }
+.switch:checked::before { transform: translateX(16px); }
+input[type=range] { appearance: none; display: block; width: 100%; height: 24px; margin: 0; background: linear-gradient(var(--green), var(--green)) 0 50% / var(--p, 0%) 6px no-repeat, linear-gradient(var(--line), var(--line)) 0 50% / 100% 6px no-repeat; cursor: pointer; }
+input[type=range]::-webkit-slider-thumb { appearance: none; width: 14px; height: 24px; background: var(--ink); border: 0; border-radius: 3px; transition: transform .15s var(--out); }
+input[type=range]::-moz-range-thumb { width: 14px; height: 24px; background: var(--ink); border: 0; border-radius: 3px; }
+input[type=range]:active::-webkit-slider-thumb { transform: scale(1.12); }
 input[type=range]:disabled { opacity: .3; cursor: default; }
-#keyrow { margin: 6px 0 12px; }
+#keyrow { margin: 0 0 16px; }
 #keyrow label { font-size: 14px; font-weight: 600; }
 #key { width: 100%; height: 44px; margin-top: 4px; padding: 0 12px; border: 1px solid #b4bcc3; border-radius: 0; background: #fff; }
-#notice { margin: 4px 0 12px; color: #c22a1f; font-size: 14px; font-weight: 500; }
-#start { margin-top: 10px; }
+#notice { margin: 0 0 12px; color: #c22a1f; font-size: 14px; font-weight: 500; }
+#start { height: 64px; border-radius: 4px; font-size: 20px; display: flex; align-items: center; justify-content: center; gap: 10px; }
+#start svg { transition: transform .25s var(--out); }
+#start:hover svg { transform: translateX(6px); }
 
 /* ── 게임 ── */
 #game { position: fixed; inset: 0; background: var(--ink); overflow: hidden; }
@@ -188,9 +213,13 @@ td:last-child { width: 90px; text-align: right; padding-right: 28px; font-weight
 @media (max-width: 1180px) { [data-view=result] #result { gap: 20px; padding: 18px 24px; } #score { width: 240px; } #off { gap: 20px; } #next { width: 140px; } }
 @media (max-width: 820px) {
   #setup { grid-template-columns: none; grid-template-rows: 34vh minmax(0, 1fr); }
-  #side h1 { padding: 16px 20px 12px; font-size: 26px; }
+  #side h1 { padding: 16px 20px 10px; font-size: 28px; letter-spacing: -2px; }
   #pick { padding: 0 20px 12px; }
-  #opts { padding: 8px 20px 16px; }
+  #opts { padding: 0 20px 16px; }
+  .zone { grid-template-columns: 62px 1fr; }
+  .dial { padding: 8px 0; }
+  .dial output { margin: 0; font-size: 28px; line-height: 34px; }
+  #start { height: 54px; }
   #zoomout { left: 12px; top: 12px; }
   #stage { bottom: calc(36vh + 50px); }
   #panel { left: 0; right: 0; bottom: 0; width: auto; }
@@ -229,18 +258,25 @@ td:last-child { width: 90px; text-align: right; padding-right: 28px; font-weight
     <div id="tip"></div>
   </div>
   <div id="side">
-    <h1>어디게</h1>
+    <h1>어디<span>게임</span></h1>
     <div id="pick">
-      <div class="head"><h2>출제 지역</h2><span id="count"></span><button id="all">전체 선택</button><button id="none">전체 해제</button></div>
-      <div id="sidos"></div>
-      <div id="gu-wrap"><div id="gu"></div></div>
+      <div id="list">
+        <div class="head"><h2>출제 지역</h2><span id="count" class="n"></span><button id="all">전체 선택</button><button id="none">전체 해제</button></div>
+        <div id="sidos"></div>
+      </div>
+      <div id="detail" hidden>
+        <div class="head"><button id="up" aria-label="전국으로"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10 3L5 8l5 5"/></svg></button><h2 id="sido-name"></h2><span id="sido-count" class="n"></span><button id="sido-all">전체 선택</button><button id="sido-none">전체 해제</button></div>
+        <div id="gu"></div>
+      </div>
     </div>
     <div id="opts">
-      <div class="opt"><label for="rounds">라운드</label><input id="rounds" type="range" min="1" max="20"><output id="rounds-out"></output></div>
-      <div class="opt"><label><input id="timed" type="checkbox">시간 제한</label><input id="seconds" type="range" min="10" max="600" step="10" aria-label="라운드당 제한 시간"><output id="seconds-out"></output></div>
+      <div id="dials">
+        <div class="dial"><label class="name" for="rounds">라운드</label><output id="rounds-out"></output><input id="rounds" type="range" min="1" max="20"></div>
+        <div class="dial" id="time-dial"><label class="name">시간 제한<input id="timed" class="switch" type="checkbox" role="switch"></label><output id="seconds-out"></output><input id="seconds" type="range" min="10" max="600" step="10" aria-label="라운드당 제한 시간"></div>
+      </div>
       <div id="keyrow" hidden><label for="key">네이버 지도 Client ID</label><input id="key" type="text" autocomplete="off" spellcheck="false"></div>
       <div id="notice" role="alert" hidden></div>
-      <button id="start" class="go">시작</button>
+      <button id="start" class="go">시작<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M3 10h13M11 4.5l5.5 5.5-5.5 5.5"/></svg></button>
     </div>
   </div>
 </div>
@@ -302,7 +338,6 @@ const PLACES = Object.entries(DATA).flatMap(([sido, s]) => s.split(" ").map(p =>
   const [name, lat, lng] = p.split(",");
   return { key: `${sido} ${name}`, sido, name, at: [+lat, +lng], radius: name.endsWith("구") ? 2.5 : name.endsWith("군") ? 9 : 7 };
 }));
-const SIDOS = Object.keys(DATA);
 const SIDO_LABEL = { "서울": [37.57,127.0], "부산": [35.19,129.05], "대구": [35.83,128.56], "인천": [37.6,126.52], "대전": [36.34,127.4], "울산": [35.55,129.25], "세종": [36.6,127.27], "경기": [37.2,127.25], "강원": [37.75,128.4], "충북": [36.85,127.85], "충남": [36.5,126.8], "전북": [35.7,127.1], "전남광주": [34.9,126.95], "경북": [36.35,128.85], "경남": [35.38,128.2], "제주": [33.38,126.55] };
 
 const MAX_POINTS = 5000;
@@ -396,9 +431,10 @@ function setFocus(sido) {
     label($("atlas").clientHeight > 450 ? Object.entries(SIDO_LABEL) : [], 118);
     fly(NATION);
   }
-  $("gu-wrap").classList.toggle("open", !!sido);
-  $("gu").inert = !sido;
-  if (sido) setTimeout(() => $("gu").scrollIntoView({ block: "nearest", behavior: calm ? "auto" : "smooth" }), 320);
+  $("list").hidden = !!sido;
+  $("detail").hidden = !sido;
+  $("sido-name").textContent = sido || "";
+  $("pick").scrollTop = 0;
   sync();
 }
 
@@ -409,27 +445,41 @@ function toggle(places, on) {
   places.forEach(p => on ? picked.add(p.key) : picked.delete(p.key));
   sync();
 }
-for (const sido of SIDOS) {
-  const mine = PLACES.filter(p => p.sido === sido);
-  const row = document.createElement("div"), c = document.createElement("input"), b = document.createElement("button");
-  row.className = "sido"; row.sido = sido;
-  c.type = "checkbox"; c.setAttribute("aria-label", `${sido} 전체`);
-  c.onchange = () => toggle(mine, c.checked);
-  b.append(sido, document.createElement("small"));
-  b.onclick = () => setFocus(focus === sido ? null : sido);
-  row.append(c, b);
+const ZONES = { "수도권": ["서울", "인천", "경기"], "충청": ["대전", "세종", "충북", "충남"], "전라": ["전북", "전남광주"], "경상": ["부산", "대구", "울산", "경북", "경남"], "강원·제주": ["강원", "제주"] };
+const inSido = sido => PLACES.filter(p => p.sido === sido);
+const allPicked = places => places.every(p => picked.has(p.key));
+
+for (const [zone, sidos] of Object.entries(ZONES)) {
+  const row = document.createElement("div"), name = document.createElement("button"), tiles = document.createElement("div");
+  const everyone = sidos.flatMap(inSido);
+  row.className = "zone";
+  name.textContent = zone;
+  name.setAttribute("aria-label", `${zone} 전체 선택 또는 해제`);
+  name.onclick = () => toggle(everyone, !allPicked(everyone));
+  for (const sido of sidos) {
+    const mine = inSido(sido);
+    const tile = document.createElement("div"), c = document.createElement("input"), b = document.createElement("button");
+    tile.className = sido.length > 2 ? "sido wide" : "sido"; tile.sido = sido;
+    c.type = "checkbox"; c.setAttribute("aria-label", `${sido} 전체`);
+    c.onchange = () => toggle(mine, c.checked);
+    b.append(sido, document.createElement("small"));
+    b.onclick = () => setFocus(sido);
+    tile.append(c, b);
+    tiles.append(tile);
+  }
+  row.append(name, tiles);
   $("sidos").append(row);
 }
 function sync() {
   for (const [k, el] of shapes) el.classList.toggle("on", picked.has(k));
-  for (const row of $("sidos").children) {
-    const mine = PLACES.filter(p => p.sido === row.sido), n = mine.filter(p => picked.has(p.key)).length, c = row.firstChild;
+  for (const tile of $("sidos").querySelectorAll(".sido")) {
+    const mine = inSido(tile.sido), n = mine.filter(p => picked.has(p.key)).length, c = tile.firstChild;
     c.checked = n === mine.length;
     c.indeterminate = n > 0 && n < mine.length;
-    row.classList.toggle("open", row.sido === focus);
-    row.querySelector("small").textContent = n && n < mine.length ? `${n}/${mine.length}` : mine.length;
-    row.querySelector("button").setAttribute("aria-expanded", row.sido === focus);
+    tile.style.setProperty("--f", n / mine.length);
+    tile.querySelector("small").textContent = n && n < mine.length ? `${n}/${mine.length}` : mine.length;
   }
+  if (focus) $("sido-count").textContent = `${inSido(focus).filter(p => picked.has(p.key)).length}/${inSido(focus).length}`;
   for (const c of $("gu").querySelectorAll("input")) c.checked = picked.has(c.place.key);
   $("count").textContent = `${picked.size}곳`;
   $("start").disabled = !picked.size;
@@ -439,13 +489,16 @@ const clockText = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}
 function save() {
   for (const id of ["rounds", "seconds"]) { const el = $(id); el.style.setProperty("--p", `${(el.value - el.min) / (el.max - el.min) * 100}%`); }
   $("seconds").disabled = !$("timed").checked;
+  $("time-dial").classList.toggle("off", !$("timed").checked);
   $("rounds-out").textContent = $("rounds").value;
   $("seconds-out").textContent = $("timed").checked ? clockText(+$("seconds").value) : "없음";
   store.set("setup", { picked: [...picked], rounds: +$("rounds").value, seconds: +$("seconds").value, timed: $("timed").checked });
 }
 $("all").onclick = () => toggle(PLACES, true);
 $("none").onclick = () => toggle(PLACES, false);
-$("zoomout").onclick = () => setFocus(null);
+$("sido-all").onclick = () => toggle(inSido(focus), true);
+$("sido-none").onclick = () => toggle(inSido(focus), false);
+$("zoomout").onclick = $("up").onclick = () => setFocus(null);
 $("rounds").oninput = $("seconds").oninput = $("timed").onchange = save;
 
 $("korea").onclick = e => {
@@ -691,6 +744,7 @@ function openPano(at) {
     else {
       pano = new naver.maps.Panorama("pano", {
         position: toLatLng(at), flightSpot: false,
+        maxZoom: 1, // 더 확대하면 원본 해상도가 모자라 뭉개진다
         logoControlOptions: { position: naver.maps.Position.BOTTOM_RIGHT }, // 왼쪽 아래 지도에 로고가 가리지 않게
       });
       naver.maps.Event.addListener(pano, "pano_changed", arrived);
