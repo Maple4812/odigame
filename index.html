@@ -672,6 +672,26 @@ $("stage").addEventListener("pointermove", e => {
   for (const a of document.querySelectorAll("#pano .arrow_image")) a.classList.toggle("aim", a === el);
 });
 
+// 이보다 좁게 확대하면 원본 해상도가 모자라 뭉개진다. 네이버의 maxZoom, maxScale 옵션은
+// 휠 확대를 막지 못해서 휠을 직접 처리한다.
+const MIN_FOV = 65, MAX_FOV = 100;
+let zoomTo = null;
+for (const type of ["wheel", "mousewheel"]) $("stage").addEventListener(type, e => {
+  e.preventDefault();
+  e.stopPropagation();
+  if (type !== "wheel" || phase !== "guess") return;
+  const step = e.deltaY * (e.deltaMode ? 30 : 1) * .06, idle = zoomTo === null;
+  zoomTo = Math.min(MAX_FOV, Math.max(MIN_FOV, (idle ? pano.getPov().fov : zoomTo) + step));
+  if (idle) requestAnimationFrame(glide);
+}, { capture: true, passive: false });
+function glide() {
+  if (phase !== "guess" || zoomTo === null) return void (zoomTo = null);
+  const p = pano.getPov(), gap = zoomTo - p.fov, done = calm || Math.abs(gap) < .2;
+  pano.setPov({ ...p, fov: done ? zoomTo : p.fov + gap * .25 });
+  if (done) zoomTo = null;
+  else requestAnimationFrame(glide);
+}
+
 function turn(by) {
   const from = pano.getPov(), t0 = performance.now(), mine = turn.id = (turn.id || 0) + 1;
   const step = now => {
@@ -744,12 +764,15 @@ function openPano(at) {
     else {
       pano = new naver.maps.Panorama("pano", {
         position: toLatLng(at), flightSpot: false,
-        maxZoom: 1, // 더 확대하면 원본 해상도가 모자라 뭉개진다
         logoControlOptions: { position: naver.maps.Position.BOTTOM_RIGHT }, // 왼쪽 아래 지도에 로고가 가리지 않게
       });
       naver.maps.Event.addListener(pano, "pano_changed", arrived);
       naver.maps.Event.addListener(pano, "pano_changed", settle);
-      naver.maps.Event.addListener(pano, "pov_changed", settle);
+      naver.maps.Event.addListener(pano, "pov_changed", () => {
+        const p = pano.getPov();
+        if (p.fov < MIN_FOV - .01) return pano.setPov({ ...p, fov: MIN_FOV }); // 손가락으로 벌려 확대할 때
+        settle();
+      });
       resize();
     }
     subs = [
