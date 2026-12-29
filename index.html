@@ -99,6 +99,7 @@ input[type=range]:disabled { opacity: .3; cursor: default; }
 #stage:active { cursor: grabbing; }
 /* 네이버 스크립트가 position을 relative로 바꾸므로 크기를 직접 지정한다 */
 #pano, #map { position: absolute; top: 0; left: 0; width: 100% !important; height: 100% !important; }
+#pano.still { filter: url(#sharpen); }
 #pano span { display: none !important; } /* 화살표 옆 도로명 */
 #pano .arrow_image { transform: scale(.62); opacity: .72; transition: opacity .15s, transform .2s var(--out); }
 #pano .arrow_image.aim { opacity: 1; transform: scale(.82); }
@@ -213,6 +214,8 @@ td:last-child { width: 90px; text-align: right; padding-right: 28px; font-weight
 </style>
 </head>
 <body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="sharpen" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feConvolveMatrix order="3" preserveAlpha="true" edgeMode="duplicate" kernelMatrix="0 -.45 0 -.45 2.8 -.45 0 -.45 0"/></filter></svg>
 
 <div id="setup">
   <div id="atlas">
@@ -561,6 +564,14 @@ function arrived() {
   $("pano").animate([{ transform: "scale(1.03)", opacity: .55 }, { transform: "none", opacity: 1 }], { duration: 240, easing: "ease-out" });
 }
 
+// 네이버 API는 거리뷰를 한 가지 해상도로만 준다. 화면이 멈춰 있을 때만 선명하게 보정한다(움직일 때 켜면 버벅인다).
+let still;
+function settle() {
+  $("pano").classList.remove("still");
+  clearTimeout(still);
+  still = setTimeout(() => $("pano").classList.add("still"), 180);
+}
+
 let press = null, touches = 0;
 $("stage").addEventListener("pointerdown", e => {
   touches++;
@@ -663,6 +674,8 @@ function openPano(at) {
         logoControlOptions: { position: naver.maps.Position.BOTTOM_RIGHT }, // 왼쪽 아래 지도에 로고가 가리지 않게
       });
       naver.maps.Event.addListener(pano, "pano_changed", arrived);
+      naver.maps.Event.addListener(pano, "pano_changed", settle);
+      naver.maps.Event.addListener(pano, "pov_changed", settle);
       resize();
     }
     subs = [
